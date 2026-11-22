@@ -11,6 +11,7 @@ Alphakanal noch PNG-Symbole:
   usbtasten.ico         kein USB-Laufwerk (nur der Dreizack); auch EXE-Symbol
   usb-haken.ico         ein Laufwerk angeschlossen (gruener Haken)
   usb-auswurf.ico       Auswurf laeuft / kann herausgezogen werden
+  usb-auswurf-2.ico     zweites Bild beim Warten (gruen, Symbol blinkt)
   usb-anzahl-2..9.ico   mehrere Laufwerke, Zahl auf dunkler Plakette
   usb-anzahl-mehr.ico   zehn und mehr ("+")
 
@@ -195,10 +196,11 @@ def haken(n):
         return px
     return handbild(px, 8, 8, HAKEN16)
 
-def auswurf(n):
+def auswurf(n, fuell='W', rand='K', schatten='S'):
     px = grund(n)
     if n == 16:
-        return handbild(px, 8, 7, AUSWURF16)
+        bild = [z.replace('W', fuell).replace('K', rand) for z in AUSWURF16]
+        return handbild(px, 8, 7, bild)
     if n == 32:
         tri = form(n, [dreieck([(23.5,15.5),(16.5,23.5),(30.5,23.5)])])
         bal = form(n, [kasten(16.5,25.5,30.5,29.5)])
@@ -208,12 +210,17 @@ def auswurf(n):
     alles = [[tri[y][x] or bal[y][x] for x in range(n)] for y in range(n)]
     o = umriss(alles, True)
     ausschneiden(px, [[alles[y][x] or o[y][x] for x in range(n)] for y in range(n)], 1)
-    malen(px, o, 'K'); malen(px, alles, 'W')
+    malen(px, o, rand); malen(px, alles, fuell)
     if n == 32:
         for y in range(n):
             for x in range(n):
-                if alles[y][x] and (y+1 < n and not alles[y+1][x]): px[y][x] = 'S'
+                if alles[y][x] and (y+1 < n and not alles[y+1][x]): px[y][x] = schatten
     return px
+
+
+def auswurf_blink(n):
+    """Zweites Bild beim Warten: Auswurfzeichen gruen (Symbol blinkt)."""
+    return auswurf(n, 'G', 'g', 'g')
 
 # Ziffern 3x5 (16 px) und 5x7 (32 px)
 Z3 = {'2':['XXX','..X','XXX','X..','XXX'], '3':['XXX','..X','XXX','..X','XXX'],
@@ -311,6 +318,7 @@ def main():
     ico(os.path.join(ziel, 'usbtasten.ico'), grund)
     ico(os.path.join(ziel, 'usb-haken.ico'), haken)
     ico(os.path.join(ziel, 'usb-auswurf.ico'), auswurf)
+    ico(os.path.join(ziel, 'usb-auswurf-2.ico'), auswurf_blink)
     for z in '23456789':
         ico(os.path.join(ziel, 'usb-anzahl-%s.ico' % z), lambda n, z=z: anzahl(n, z))
     ico(os.path.join(ziel, 'usb-anzahl-mehr.ico'), lambda n: anzahl(n, '+'))

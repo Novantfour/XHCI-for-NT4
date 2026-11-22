@@ -1,3 +1,37 @@
+# Fassung 2026.11.22.74 -- Wartanzeige beim sicheren Entfernen
+
+**Wunsch:** Wird ein USB-Laufwerk entfernt, das noch benutzt wird, soll
+eine Wartanimation zeigen, wann alles abgeschlossen ist und der Stick
+gezogen werden kann.
+
+Bisher gab USBTASTEN nach zehn Sekunden auf ("noch in Benutzung, noch
+einmal versuchen").  Jetzt oeffnet "USB-Laufwerk sicher entfernen" ein
+Fenster (`werkzeug/auswurffenster.c`):
+
+- vier Schritte mit Haken / Drehkreis / Punkt: Daten schreiben -- warten,
+  bis kein Programm mehr zugreift (mit Sekunden) -- Dateisystem abmelden --
+  letzte Lese-/Schreibvorgaenge abwarten, Geraet anhalten;
+- Laufbalken mit wandernden Bloecken (NT 4.0 hat keinen Marquee-Balken),
+  Symbol blinkt (Auswurfzeichen weiss/gruen), im Infobereich ebenso;
+- nach 8 s Warten roter Hinweis: Dateien, Programme, Explorer-Fenster auf
+  X: schliessen -- es geht dann von selbst weiter;
+- gewartet wird ohne Zeitgrenze (`usb_auswerfen_warten`: Sperrversuch im
+  Halbsekundentakt, jede Sekunde ausschreiben); "Abbrechen"/Esc geht,
+  solange noch nichts abgemeldet ist; Eingabe bricht nicht ab;
+- fertig erst mit der Meldung des Treibers ("ausgeworfen:", alle
+  Auftraege durch, SYNCHRONIZE CACHE) -- dann gruener Haken, voller
+  gruener Balken, "X: kann jetzt herausgezogen werden"; beim Abziehen
+  schliesst sich das Fenster von selbst;
+- wird der Stick waehrend des Wartens gezogen: Warnung statt Haken.
+
+`usbgeraet auswerfen X:` (Befehlszeile) bleibt bei hoechstens zehn
+Sekunden.  Treiber unveraendert (2026.11.19.71).
+
+Erprobt unter QEMU (NT 4.0 SP6): Laufwerk E: durch eine Eingabeaufforderung
+mit E:\ als aktuellem Verzeichnis belegt -> Fenster wartet mit Hinweis;
+Eingabeaufforderung beendet -> Schritte 3 und 4 laufen durch, Haken;
+Stick abgezogen -> Fenster schliesst sich, Symbol grau.  Abbrechen getestet.
+
 # Fassung 2026.11.19.73 -- Tray-Symbol zeigt den Zustand der USB-Laufwerke
 
 **Wunsch:** Vier Zustaende nach Vorlage des Nutzers (USB-Dreizack mit

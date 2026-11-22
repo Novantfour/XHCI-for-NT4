@@ -30,13 +30,14 @@
 #include <winioctl.h>
 #include "../ober/ntusbioctl.h"
 #include "auswurf.h"
+#include "auswurffenster.h"
 
 /*  Der Uebersetzer erzeugt memset-Aufrufe auch ohne Quelltext dafuer.  */
 void *memset (void *z, int c, unsigned int n) { unsigned char *p = z; while (n--) *p++ = (unsigned char)c; return z; }
 
 #define WM_SYMBOL      (WM_APP + 1)
 #define WM_ZUSTAND     (WM_APP + 2)   /* Laufwerke neu zaehlen, Symbol setzen */
-#define TAKT_ZUSTAND   1              /* SetTimer: alle 1 s nachsehen */
+#define TAKT_ZUSTAND   1              /* SetTimer: alle 0,5 s nachsehen (Blinken) */
 #define ID_BEENDEN     100
 #define ID_INFO        101
 #define ID_AUSWURF     200            /* + 0..25: Laufwerk A..Z */
@@ -57,8 +58,7 @@ static UINT      gTaskleisteNeu;
  *  ausgeworfen gilt.  */
 static volatile LONG gAus[26];
 static char          gZiel[26][40];
-static volatile LONG gAuswurfLaeuft;   /* Zahl laufender Auswuerfe */
-static HICON         gSymbol[21];      /* nach Ressourcennummer */
+static HICON         gSymbol[21];      /* 4: zweites Bild fuers Blinken */      /* nach Ressourcennummer */
 static int           gSymbolJetzt = -1;
 static char          gTipJetzt[64];
 
@@ -248,6 +248,10 @@ ausgeworfen (const char *p)
         PostMessageA(gFenster, WM_ZUSTAND, 0, 0);
     }
 
+    /*  Laeuft fuer das Laufwerk ein Wartfenster, zeigt es das Ergebnis.  */
+    if (!cd && auswurf_fenster_treiber(bu, name, warn)) {
+        return;
+    }
     if (warn) {
         wsprintfA(t, "Das Laufwerk %c: (%s) ist angehalten, aber das Dateisystem "
                      "war nicht abgemeldet: ein Programm hatte es noch offen, oder es "
@@ -267,24 +271,6 @@ ausgeworfen (const char *p)
                   bu, name);
         meldung_zeigen('i', t);
     }
-}
-
-/*  Faden: ein Laufwerk sicher entfernen.  Bei Erfolg kommt die
- *  Bestaetigung vom Treiber (ausgeworfen); hier nur Fehler zeigen.  */
-static DWORD WINAPI
-auswerfen_faden (LPVOID p)
-{
-    char lw = (char)(UINT_PTR)p;
-    char m[400];
-
-    InterlockedIncrement((LONG *)&gAuswurfLaeuft);
-    PostMessageA(gFenster, WM_ZUSTAND, 0, 0);
-    if (usb_auswerfen(lw, m, sizeof(m), 0) != AUSWURF_OK) {
-        meldung_zeigen('!', m);
-    }
-    InterlockedDecrement((LONG *)&gAuswurfLaeuft);
-    PostMessageA(gFenster, WM_ZUSTAND, 0, 0);
-    return 0;
 }
 
 static void
@@ -382,9 +368,9 @@ zustand (char *tip, int max)
         }
     }
 
-    if (gAuswurfLaeuft > 0) {
-        lstrcpynA(tip, "USB: Laufwerk wird ausgeworfen ...", max);
-        return 3;
+    if (auswurf_fenster_laufend() > 0) {
+        lstrcpynA(tip, "USB: Laufwerk wird sicher entfernt ...", max);
+        return ((GetTickCount() / 500) & 1) ? 4 : 3;   /* blinkt */
     }
     if (aus > 0) {
         if (aus == 1) {
@@ -497,16 +483,15 @@ fensterfunktion (HWND h, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_COMMAND:
         if (LOWORD(wp) >= ID_AUSWURF && LOWORD(wp) < ID_AUSWURF + 26) {
-            DWORD tid;
-            CloseHandle(CreateThread(NULL, 0, auswerfen_faden,
-                                     (LPVOID)(UINT_PTR)('A' + LOWORD(wp) - ID_AUSWURF),
-                                     0, &tid));
+            auswurf_fenster_oeffnen(gInst, (char)('A' + LOWORD(wp) - ID_AUSWURF));
+            PostMessageA(gFenster, WM_ZUSTAND, 0, 0);
         } else if (LOWORD(wp) == ID_BEENDEN) {
             DestroyWindow(h);
         } else if (LOWORD(wp) == ID_INFO) {
             MessageBoxA(h,
-                "USB-Laufwerk sicher entfernen: schreibt alles aus, meldet das\r\n"
-                "Dateisystem ab, wartet, bis keine Lese- und Schreibauftraege mehr\r\n"
+                "USB-Laufwerk sicher entfernen: schreibt alles aus, wartet, bis kein\r\n"
+                "Programm das Laufwerk mehr benutzt (Fenster mit Fortschritt), meldet\r\n"
+                "das Dateisystem ab, wartet, bis keine Lese- und Schreibauftraege mehr\r\n"
                 "laufen, und sagt dann, dass der Stick gezogen werden kann.\r\n\r\n"
                 "USBTASTEN fuehrt ausserdem Sondertasten-Belegungen aus, die der USB-Treiber\r\n"
                 "nicht selbst erledigen kann:  lauter, leiser, stumm, programm:<Befehl>.\r\n\r\n"
@@ -559,12 +544,16 @@ WinMain (HINSTANCE inst, HINSTANCE vorher, LPSTR zeile, int zeigen)
     symbol(NIM_ADD);
     /*  NT 4.0 meldet neue Laufwerksbuchstaben eines Kerntreibers nicht
      *  (kein WM_DEVICECHANGE dafuer): einmal je Sekunde nachsehen --
-     *  24 QueryDosDevice, keine Geraetezugriffe.  */
-    SetTimer(gFenster, TAKT_ZUSTAND, 1000, NULL);
+     *  24 QueryDosDevice, keine Geraetezugriffe.  Halbe Sekunde, damit
+     *  das Symbol beim Auswerfen blinkt.  */
+    SetTimer(gFenster, TAKT_ZUSTAND, 500, NULL);
 
     CloseHandle(CreateThread(NULL, 0, abholer, NULL, 0, &tid));
 
     while (GetMessageA(&m, NULL, 0, 0) > 0) {
+        if (auswurf_fenster_nachricht(&m)) {
+            continue;
+        }
         TranslateMessage(&m);
         DispatchMessageA(&m);
     }

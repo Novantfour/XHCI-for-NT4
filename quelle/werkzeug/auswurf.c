@@ -15,7 +15,8 @@
  *                              werden" an USBTASTEN.
  *
  *  Scheitert das Sperren, ist noch eine Datei offen -- dann ist zwar
- *  ausgeschrieben, aber nichts ausgeworfen.
+ *  ausgeschrieben, aber nichts ausgeworfen.  usb_auswerfen_warten wartet
+ *  dann (fuer die Wartanzeige von USBTASTEN), bis alles geschlossen ist.
  */
 
 #include <windows.h>
@@ -54,9 +55,25 @@ usb_laufwerk (char lw, char *ziel, int max)
     return 1;
 }
 
+static void
+schritt (auswurf_rueck *r, int s, int sek)
+{
+    if (r != 0 && r->schritt != 0) {
+        r->schritt(r, s, sek);
+    }
+}
+
 int
 usb_auswerfen (char lw, char *meldung, int max,
                void (*fortschritt)(const char *text))
+{
+    return usb_auswerfen_warten(lw, meldung, max, fortschritt, 0);
+}
+
+int
+usb_auswerfen_warten (char lw, char *meldung, int max,
+                      void (*fortschritt)(const char *text),
+                      auswurf_rueck *r)
 {
     char   pfad[8], t[200];
     HANDLE h;
@@ -79,25 +96,52 @@ usb_auswerfen (char lw, char *meldung, int max,
         return AUSWURF_FEHLER;
     }
 
+    schritt(r, AUSWURF_SCHRITT_SCHREIBEN, 0);
     wsprintfA(t, "%c: ausschreiben ... %s", lw, FlushFileBuffers(h) ? "ok" : "Fehler");
     melden(fortschritt, t);
 
-    /*  Sperren bis zu zehnmal im Sekundentakt.  Nach dem Schliessen einer
-     *  Datei haelt der Cache-Manager noch einige Sekunden einen Verweis,
-     *  bis sein verzoegertes Schreiben durch ist; so lange meldet FastFat
-     *  "in Benutzung".  Im Test: nach sechs Sekunden ging es.  */
-    for (k = 0; k < 10; k += 1) {
+    /*  Sperren.  Nach dem Schliessen einer Datei haelt der Cache-Manager
+     *  noch einige Sekunden einen Verweis, bis sein verzoegertes Schreiben
+     *  durch ist; so lange meldet FastFat "in Benutzung" (im Test: sechs
+     *  Sekunden).  Ohne r: hoechstens zehn Sekunden.  Mit r: so lange,
+     *  bis jedes Programm seine Dateien und Fenster auf dem Laufwerk
+     *  geschlossen hat -- im Halbsekundentakt nachsehen, jede Sekunde
+     *  ausschreiben.  */
+    schritt(r, AUSWURF_SCHRITT_BELEGT, 0);
+    for (k = 0; ; k += 1) {
         if (DeviceIoControl(h, FSCTL_LOCK_VOLUME_NT, NULL, 0, NULL, 0, &n, NULL)) {
+            break;
+        }
+        if (r == 0 && k >= 20) {
             break;
         }
         if (k == 0) {
             wsprintfA(t, "%c: sperren ... warte auf den Cache", lw);
             melden(fortschritt, t);
         }
-        Sleep(1000);
-        FlushFileBuffers(h);
+        if (r != 0) {
+            if (r->abbrechen != 0 && r->abbrechen(r)) {
+                CloseHandle(h);
+                wsprintfA(t, "%c: Warten abgebrochen; nichts ausgeworfen.", lw);
+                if (meldung) lstrcpynA(meldung, t, max);
+                return AUSWURF_ABGEBROCHEN;
+            }
+            if (!usb_laufwerk(lw, 0, 0)) {
+                CloseHandle(h);
+                wsprintfA(t, "%c: wurde abgezogen, bevor alles abgeschlossen war.", lw);
+                if (meldung) lstrcpynA(meldung, t, max);
+                return AUSWURF_ABGEZOGEN;
+            }
+            if (k % 2 == 1) {
+                schritt(r, AUSWURF_SCHRITT_BELEGT, (k + 1) / 2);
+            }
+        }
+        Sleep(500);
+        if (k % 2 == 1) {
+            FlushFileBuffers(h);
+        }
     }
-    if (k == 10) {
+    if (r == 0 && k >= 20) {
         wsprintfA(t, "%c: ist noch in Benutzung (Fehler %lu).\r\n\r\n"
                      "Alles Geschriebene ist auf dem Laufwerk, aber eine Datei oder ein "
                      "Fenster ist noch offen. Bitte schliessen und noch einmal "
@@ -108,6 +152,7 @@ usb_auswerfen (char lw, char *meldung, int max,
     }
     wsprintfA(t, "%c: sperren ... ok", lw);
     melden(fortschritt, t);
+    schritt(r, AUSWURF_SCHRITT_ABMELDEN, 0);
 
     if (!DeviceIoControl(h, FSCTL_DISMOUNT_VOLUME_NT, NULL, 0, NULL, 0, &n, NULL)) {
         wsprintfA(t, "%c: Dateisystem laesst sich nicht abmelden (Fehler %lu).\r\n\r\n"
@@ -123,6 +168,7 @@ usb_auswerfen (char lw, char *meldung, int max,
      *  antwortet erst dann.  Scheitert es (alter Treiber: kennt den
      *  Auswurf fuer Platten nicht), ist das Dateisystem trotzdem
      *  abgemeldet -- dann sagt das Werkzeug das selbst.  */
+    schritt(r, AUSWURF_SCHRITT_TREIBER, 0);
     if (!DeviceIoControl(h, IOCTL_DISK_EJECT_MEDIA_NT, NULL, 0, NULL, 0, &n, NULL)) {
         DWORD f = GetLastError();
         wsprintfA(t, "%c: Auswurf beim Treiber: Fehler %lu (alter Treiber?). "

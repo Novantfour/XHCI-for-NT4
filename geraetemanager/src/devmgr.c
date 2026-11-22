@@ -368,35 +368,35 @@ static void Match(void)
 static const char* ClassNameFest(BYTE base, BYTE sub)
 {
     switch(base){
-    case 0x00: return "Nicht klassifiziert";
+    case 0x00: return TX("Nicht klassifiziert", "Unclassified");
     case 0x01:
         switch(sub){
-        case 0x00: return "Massenspeicher, SCSI";
-        case 0x01: return "Massenspeicher, IDE";
-        case 0x06: return "Massenspeicher, SATA";
+        case 0x00: return TX("Massenspeicher, SCSI", "Mass storage, SCSI");
+        case 0x01: return TX("Massenspeicher, IDE", "Mass storage, IDE");
+        case 0x06: return TX("Massenspeicher, SATA", "Mass storage, SATA");
         }
-        return "Massenspeicher";
-    case 0x02: return (sub==0) ? "Netzwerk, Ethernet" : "Netzwerk";
-    case 0x03: return "Grafikkarte";
+        return TX("Massenspeicher", "Mass storage");
+    case 0x02: return (sub==0) ? TX("Netzwerk, Ethernet", "Network, Ethernet") : TX("Netzwerk", "Network");
+    case 0x03: return TX("Grafikkarte", "Display adapter");
     case 0x04:
         if(sub==0x01) return "Audio";
         if(sub==0x03) return "Audio, HD";
         return "Multimedia";
-    case 0x05: return "Speichercontroller";
+    case 0x05: return TX("Speichercontroller", "Memory controller");
     case 0x06:
-        if(sub==0x00) return "Bruecke, Host";
-        if(sub==0x01) return "Bruecke, ISA";
-        if(sub==0x04) return "Bruecke, PCI-PCI";
-        return "Bruecke";
-    case 0x07: return "Kommunikation";
-    case 0x08: return "Systembaustein";
-    case 0x09: return "Eingabegeraet";
-    case 0x0B: return "Prozessor";
+        if(sub==0x00) return TX("Bruecke, Host", "Bridge, host");
+        if(sub==0x01) return TX("Bruecke, ISA", "Bridge, ISA");
+        if(sub==0x04) return TX("Bruecke, PCI-PCI", "Bridge, PCI-PCI");
+        return TX("Bruecke", "Bridge");
+    case 0x07: return TX("Kommunikation", "Communications");
+    case 0x08: return TX("Systembaustein", "System peripheral");
+    case 0x09: return TX("Eingabegeraet", "Input device");
+    case 0x0B: return TX("Prozessor", "Processor");
     case 0x0C:
         if(sub==0x03) return "USB-Controller";
         if(sub==0x05) return "SMBus";
-        return "Serieller Bus";
-    case 0x0D: return "Funk";
+        return TX("Serieller Bus", "Serial bus");
+    case 0x0D: return TX("Funk", "Wireless");
     }
     return NULL;
 }
@@ -412,7 +412,7 @@ static const char* ClassName(BYTE base, BYTE sub)
     const char* n = ClassNameFest(base, sub);
     if (n) return n;
     n = PciIdsClassName(base, sub);
-    return n ? n : "Unbekannt";
+    return n ? n : TX("Unbekannt", "Unknown");
 }
 
 /*
@@ -677,13 +677,13 @@ static DWORD DienstStart(const char* dienst)
 static const char* StartName(DWORD s)
 {
     switch(s){
-    case 0: return "beim Bootvorgang (0)";
-    case 1: return "beim Systemstart (1)";
-    case 2: return "automatisch (2)";
-    case 3: return "manuell (3)";
-    case 4: return "deaktiviert (4)";
+    case 0: return TX("beim Bootvorgang (0)", "boot (0)");
+    case 1: return TX("beim Systemstart (1)", "system (1)");
+    case 2: return TX("automatisch (2)", "automatic (2)");
+    case 3: return TX("manuell (3)", "manual (3)");
+    case 4: return TX("deaktiviert (4)", "disabled (4)");
     }
-    return "kein Eintrag";
+    return TX("kein Eintrag", "no entry");
 }
 
 #ifdef NUR_ANSEHEN
@@ -718,25 +718,25 @@ static DWORD DienstZustand(const char* dienst)
 static const char* ZustandName(DWORD z)
 {
     switch(z){
-    case 1: return "angehalten";
-    case 2: return "startet";
-    case 3: return "haelt an";
-    case 4: return "geladen";
-    case 5: return "wird fortgesetzt";
-    case 6: return "pausiert";
-    case 7: return "pausiert";
+    case 1: return TX("angehalten", "stopped");
+    case 2: return TX("startet", "starting");
+    case 3: return TX("haelt an", "stopping");
+    case 4: return TX("geladen", "loaded");
+    case 5: return TX("wird fortgesetzt", "continuing");
+    case 6: return TX("pausiert", "paused");
+    case 7: return TX("pausiert", "paused");
     }
-    return "nicht abfragbar";
+    return TX("nicht abfragbar", "cannot be queried");
 }
 
 static const char* HerkunftName(BYTE h)
 {
     switch(h){
-    case ZU_EINTRAG: return "Eintrag am Dienstschluessel";
-    case ZU_GENAU:   return "ResourceMap, Adresse und Bus";
-    case ZU_ADRESSE: return "ResourceMap, nur Adresse";
+    case ZU_EINTRAG: return TX("Eintrag am Dienstschluessel", "entry at the service key");
+    case ZU_GENAU:   return TX("ResourceMap, Adresse und Bus", "ResourceMap, address and bus");
+    case ZU_ADRESSE: return TX("ResourceMap, nur Adresse", "ResourceMap, address only");
     }
-    return "keine";
+    return TX("keine", "none");
 }
 
 /* ---------------- Baum ---------------- */
@@ -778,29 +778,29 @@ static void UsbLesen(void)
 static const char* UsbKlasse(BYTE k, BYTE u, BYTE p)
 {
     switch(k){
-    case 0x00: return "je Schnittstelle";
+    case 0x00: return TX("je Schnittstelle", "per interface");
     case 0x01: return "Audio";
-    case 0x02: return "Kommunikation";
+    case 0x02: return TX("Kommunikation", "Communications");
     case 0x03:
-        if(u==1 && p==1) return "Eingabe (Tastatur)";
-        if(u==1 && p==2) return "Eingabe (Maus)";
-        return "Eingabe (HID)";
-    case 0x05: return "Physisch";
-    case 0x06: return "Bild (Kamera, Scanner)";
-    case 0x07: return "Drucker";
-    case 0x08: return "Massenspeicher";
+        if(u==1 && p==1) return TX("Eingabe (Tastatur)", "Input (keyboard)");
+        if(u==1 && p==2) return TX("Eingabe (Maus)", "Input (mouse)");
+        return TX("Eingabe (HID)", "Input (HID)");
+    case 0x05: return TX("Physisch", "Physical");
+    case 0x06: return TX("Bild (Kamera, Scanner)", "Image (camera, scanner)");
+    case 0x07: return TX("Drucker", "Printer");
+    case 0x08: return TX("Massenspeicher", "Mass storage");
     case 0x09: return "Hub";
-    case 0x0A: return "Kommunikation (Daten)";
-    case 0x0B: return "Chipkarte";
-    case 0x0D: return "Inhaltsschutz";
+    case 0x0A: return TX("Kommunikation (Daten)", "Communications (data)");
+    case 0x0B: return TX("Chipkarte", "Smart card");
+    case 0x0D: return TX("Inhaltsschutz", "Content security");
     case 0x0E: return "Video";
-    case 0x0F: return "Gesundheit";
+    case 0x0F: return TX("Gesundheit", "Personal healthcare");
     case 0x10: return "Audio/Video";
-    case 0xDC: return "Diagnose";
-    case 0xE0: return "Funk (Bluetooth)";
-    case 0xEF: return "Verschiedenes";
-    case 0xFE: return "anwendungsspezifisch";
-    case 0xFF: return "herstellerspezifisch";
+    case 0xDC: return TX("Diagnose", "Diagnostics");
+    case 0xE0: return TX("Funk (Bluetooth)", "Wireless (Bluetooth)");
+    case 0xEF: return TX("Verschiedenes", "Miscellaneous");
+    case 0xFE: return TX("anwendungsspezifisch", "application specific");
+    case 0xFF: return TX("herstellerspezifisch", "vendor specific");
     }
     return S(T_UNBEKANNT);
 }
@@ -829,7 +829,7 @@ static void UsbName(const NTU_USB_GERAET* g, char* z, int max)
     if(g->Tiefe==0){
         scat(z,S(T_USB_WURZELHUB));
         if(g->HostArt[0]){ scat(z," ("); scat(z,g->HostArt); scat(z,")"); }
-        scat(z,", Bus "); catnum(z,g->Bus+1);
+        scat(z,TX(", Bus ", ", bus ")); catnum(z,g->Bus+1);
         return;
     }
     if(g->Produkt[0]){
@@ -839,7 +839,7 @@ static void UsbName(const NTU_USB_GERAET* g, char* z, int max)
         scatlim(z,g->Produkt,max-48);
     } else {
         scat(z,g->Hub ? S(T_USB_HUB) : S(T_USB_GERAET));
-        if(g->Hersteller[0]){ scat(z," von "); scatlim(z,g->Hersteller,40); }
+        if(g->Hersteller[0]){ scat(z,TX(" von ", " of ")); scatlim(z,g->Hersteller,40); }
     }
     scat(z,"  ["); cathex(z,g->Vendor,4); scat(z,":"); cathex(z,g->Product,4); scat(z,"]");
 }
@@ -916,7 +916,7 @@ static void BuildTree(void)
     memset(done,0,sizeof(done));
     TreeView_DeleteAllItems(gTree);
 
-    if(!GetComputerNameA(rechner,&rl)) scpy(rechner,"Dieser Rechner");
+    if(!GetComputerNameA(rechner,&rl)) scpy(rechner,TX("Dieser Rechner", "This computer"));
 
     memset(&is,0,sizeof(is));
     is.hParent=TVI_ROOT; is.hInsertAfter=TVI_LAST;
@@ -928,9 +928,13 @@ static void BuildTree(void)
     root=TreeView_InsertItem(gTree,&is);
 
     if(gPciFehlt){
-        static char hinweis[] = "PCI-Geraete nicht verfuegbar: Dienst PciScan laeuft nicht "
-                                "(USBINST ein richtet ihn mit Start \"automatisch\" ein; "
-                                "oder DEVMGR.EXE als Administrator starten)";
+        static char hinweis_de[] = "PCI-Geraete nicht verfuegbar: Dienst PciScan laeuft nicht "
+                                   "(USBINST ein richtet ihn mit Start \"automatisch\" ein; "
+                                   "oder DEVMGR.EXE als Administrator starten)";
+        static char hinweis_en[] = "PCI devices not available: the PciScan service is not running "
+                                   "(USBINST ein installs it with start \"automatic\"; "
+                                   "or start DEVMGR.EXE as administrator)";
+        char *hinweis = sprache_en() ? hinweis_en : hinweis_de;
         memset(&is,0,sizeof(is));
         is.hParent=root; is.hInsertAfter=TVI_LAST;
         is.item.mask=TVIF_TEXT|TVIF_PARAM|TVIF_IMAGE|TVIF_SELECTEDIMAGE;
@@ -1093,12 +1097,12 @@ static BOOL CALLBACK PageAllgemein(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
         if(u[0]){
             t[0]=0; scatlim(t,u,300);
-            AddLine(hwnd,&y,"Untersystem:",t);
+            AddLine(hwnd,&y,TX("Untersystem:", "Subsystem:"),t);
         }
 
         t[0]=0; scat(t,"Bus "); catnum(t,e->Bus);
-        scat(t,", Steckplatz "); catnum(t,e->Device);
-        scat(t,", Funktion "); catnum(t,e->Function);
+        scat(t,TX(", Steckplatz ", ", slot ")); catnum(t,e->Device);
+        scat(t,TX(", Funktion ", ", function ")); catnum(t,e->Function);
         AddLine(hwnd,&y,S(T_ORT),t);
 
         t[0]=0; cathex(t,e->BaseClass,2); cathex(t,e->SubClass,2);
@@ -1122,11 +1126,11 @@ static BOOL CALLBACK PageAllgemein(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         {
             const char* st;
             if(gSvc[gSel][0])
-                st="Das Geraet wird von einem Treiber bedient.";
+                st=TX("Das Geraet wird von einem Treiber bedient.", "The device is served by a driver.");
             else if(e->BaseClass==0x06)
-                st="Bruecke -- braucht keinen Treiber.";
+                st=TX("Bruecke -- braucht keinen Treiber.", "Bridge -- needs no driver.");
             else
-                st="Diesem Geraet ist kein Treiber zugeordnet.";
+                st=TX("Diesem Geraet ist kein Treiber zugeordnet.", "No driver is assigned to this device.");
             AddText(hwnd,y,34,st);
         }
         return TRUE;
@@ -1140,12 +1144,12 @@ static BOOL CALLBACK PageTreiber(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         char t[1024];
         int y=12;
 
-        AddLine(hwnd,&y,"Dienst:", gSvc[gSel][0] ? gSvc[gSel] : S(T_KEIN_TREIBER));
+        AddLine(hwnd,&y,TX("Dienst:", "Service:"), gSvc[gSel][0] ? gSvc[gSel] : S(T_KEIN_TREIBER));
 
         if(gSvc[gSel][0]){
-            AddLine(hwnd,&y,"Zustand:",   ZustandName(DienstZustand(gSvc[gSel])));
-            AddLine(hwnd,&y,"Start:",     StartName(DienstStart(gSvc[gSel])));
-            AddLine(hwnd,&y,"Zuordnung:", HerkunftName(gSvcHow[gSel]));
+            AddLine(hwnd,&y,TX("Zustand:", "State:"),   ZustandName(DienstZustand(gSvc[gSel])));
+            AddLine(hwnd,&y,TX("Start:", "Start:"),     StartName(DienstStart(gSvc[gSel])));
+            AddLine(hwnd,&y,TX("Zuordnung:", "Assignment:"), HerkunftName(gSvcHow[gSel]));
         }
 
         if(gSvc[gSel][0]){
@@ -1155,14 +1159,14 @@ static BOOL CALLBACK PageTreiber(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
             if(st!=0xFFFFFFFF){
                 t[0]=0; cathex(t,st,8);
-                if(st==0) scat(t,"   (geladen)");
-                AddLine(hwnd,&y,"Letzter Status:",t);
+                if(st==0) scat(t,TX("   (geladen)", "   (loaded)"));
+                AddLine(hwnd,&y,TX("Letzter Status:", "Last status:"),t);
                 t[0]=0; catnum(t,ms); scat(t," ms");
-                AddLine(hwnd,&y,"Ladedauer:",t);
+                AddLine(hwnd,&y,TX("Ladedauer:", "Load time:"),t);
                 t[0]=0; catnum(t,fc);
-                AddLine(hwnd,&y,"Fehlschlaege:",t);
+                AddLine(hwnd,&y,TX("Fehlschlaege:", "Failures:"),t);
             } else {
-                AddLine(hwnd,&y,"Startprofil:","keine Angaben");
+                AddLine(hwnd,&y,TX("Startprofil:", "Start profile:"),TX("keine Angaben", "no data"));
             }
         }
 
@@ -1171,30 +1175,30 @@ static BOOL CALLBACK PageTreiber(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         t[0]=0;
         switch(gSvcHow[gSel]){
         case ZU_EINTRAG:
-            scat(t,"Der Dienstschluessel dieses Treibers traegt den Wert "
+            scat(t,TX("Der Dienstschluessel dieses Treibers traegt den Wert "
                    "DevMgrGeraet mit der Kennung dieses Geraets.  Das ist "
                    "eine ausdrueckliche Angabe, kein Vergleich -- sie gilt "
                    "auch dann, wenn der Treiber keine Bereiche belegt.\r\n\r\n"
-                   "Den Wert setzt \"Treiber einrichten\".");
+                   "Den Wert setzt \"Treiber einrichten\".", "The service key of this driver carries the value DevMgrGeraet with the ID of this device.  That is an explicit statement, not a comparison -- it holds even if the driver claims no ranges.\r\n\r\nThe value is set by \"Install driver\"."));
             break;
         case ZU_GENAU:
-            scat(t,"Der Treiber hat in HKLM\\HARDWARE\\RESOURCEMAP einen "
+            scat(t,TX("Der Treiber hat in HKLM\\HARDWARE\\RESOURCEMAP einen "
                    "Bereich eingetragen, dessen Anfangsadresse und "
                    "Busnummer genau mit einer Basisadresse dieses Geraets "
                    "uebereinstimmen.\r\n\r\n"
                    "Das ist eindeutig, solange keine zwei Geraete denselben "
-                   "Bereich belegen -- was der Bus nicht zulaesst.");
+                   "Bereich belegen -- was der Bus nicht zulaesst.", "The driver has entered a range in HKLM\\HARDWARE\\RESOURCEMAP whose start address and bus number match a base address of this device exactly.\r\n\r\nThat is unambiguous as long as no two devices claim the same range -- which the bus does not allow."));
             break;
         case ZU_ADRESSE:
-            scat(t,"Die Anfangsadresse stimmt ueberein, die Busnummer "
+            scat(t,TX("Die Anfangsadresse stimmt ueberein, die Busnummer "
                    "nicht.  Manche Treiber tragen ihre Bereiche mit "
                    "Busnummer 0 ein, gleichgueltig auf welchem Bus das "
                    "Geraet sitzt.\r\n\r\n"
                    "Wahrscheinlich richtig, aber schwaecher belegt als der "
-                   "genaue Fall.");
+                   "genaue Fall.", "The start address matches, the bus number does not.  Some drivers enter their ranges with bus number 0, no matter which bus the device is on.\r\n\r\nProbably right, but less certain than the exact case."));
             break;
         default:
-            scat(t,"Kein Treiber zugeordnet.\r\n\r\n"
+            scat(t,TX("Kein Treiber zugeordnet.\r\n\r\n"
                    "Moeglich ist dreierlei: es ist keiner installiert; er "
                    "ist installiert und geladen, traegt aber keine Bereiche "
                    "in die ResourceMap ein; oder er traegt sie unter einer "
@@ -1202,7 +1206,7 @@ static BOOL CALLBACK PageTreiber(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                    "passt.\r\n\r\n"
                    "Die Schaltflaeche \"Diagnose\" schreibt alles auf, was "
                    "gelesen wurde -- damit laesst sich der Fall "
-                   "unterscheiden.");
+                   "unterscheiden.", "No driver assigned.\r\n\r\nThree things are possible: none is installed; one is installed and loaded but enters no ranges in the ResourceMap; or it enters them under an address that matches no base address of this device.\r\n\r\nThe \"Diagnostics\" button writes down everything that was read -- that tells the cases apart."));
             break;
         }
         AddText(hwnd,y,110,t);
@@ -1219,30 +1223,30 @@ static BOOL CALLBACK PageRessourcen(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         int b, n=0;
 
         t[0]=0;
-        scat(t,"Typ        Anfang     Basisadresse\r\n");
+        scat(t,TX("Typ        Anfang     Basisadresse\r\n", "Type       Start      Base address\r\n"));
         scat(t,"--------------------------------------\r\n");
 
         for(b=0;b<6;b++){
             DWORD bar=e->Bar[b];
             if(!bar) continue;
             n++;
-            if(bar&1){ scat(t,"Port       "); cathex(t,bar&0xFFFFFFFC,4); scat(t,"       "); }
-            else     { scat(t,"Speicher   "); cathex(t,bar&0xFFFFFFF0,8); scat(t,"   "); }
+            if(bar&1){ scat(t,TX("Port       ", "Port       ")); cathex(t,bar&0xFFFFFFFC,4); scat(t,"       "); }
+            else     { scat(t,TX("Speicher   ", "Memory     ")); cathex(t,bar&0xFFFFFFF0,8); scat(t,"   "); }
             scat(t,"BAR"); catnum(t,b);
             scat(t,"\r\n");
         }
 
-        if(!n) scat(t,"(keine)\r\n");
+        if(!n) scat(t,TX("(keine)\r\n", "(none)\r\n"));
 
-        scat(t,"\r\nUnterbrechung\r\n    ");
+        scat(t,TX("\r\nUnterbrechung\r\n    ", "\r\nInterrupt\r\n    "));
         if(e->InterruptLine && e->InterruptLine!=0xFF){
             catnum(t,e->InterruptLine);
-            scat(t,"   -- Angabe des BIOS, unverbindlich.\r\n"
+            scat(t,TX("   -- Angabe des BIOS, unverbindlich.\r\n"
                    "    Mehrere Geraete melden hier denselben Wert;\r\n"
                    "    die tatsaechliche Zuordnung macht die\r\n"
-                   "    PCI-Routingtabelle.");
+                   "    PCI-Routingtabelle.", "   -- BIOS value, not binding.\r\n    Several devices report the same value here;\r\n    the actual assignment is made by the\r\n    PCI routing table."));
         } else {
-            scat(t,"keine angegeben");
+            scat(t,TX("keine angegeben", "none given"));
         }
 
         AddText(hwnd,12,200,t);
@@ -1312,7 +1316,7 @@ static BOOL CALLBACK PageUsbAllgemein(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         AddLine(hwnd,&y,S(T_PRODUKT),    g->Produkt[0] ? g->Produkt : S(T_KEIN_TEXT));
         if(g->Seriennummer[0]) AddLine(hwnd,&y,S(T_SERIENNUMMER),g->Seriennummer);
         t[0]=0; scat(t,"USB\\VID_"); cathex(t,g->Vendor,4); scat(t,"&PID_"); cathex(t,g->Product,4);
-        scat(t,"  (Fassung "); catbcd(t,g->Geraetefassung); scat(t,")");
+        scat(t,TX("  (Fassung ", "  (version ")); catbcd(t,g->Geraetefassung); scat(t,")");
         AddLine(hwnd,&y,S(T_KENNUNG),t);
         t[0]=0; scat(t,UsbKlasse(g->Klasse,g->Unterklasse,g->Protokoll));
         scat(t,"  ("); cathex(t,g->Klasse,2); scat(t,"/"); cathex(t,g->Unterklasse,2);
@@ -1320,18 +1324,18 @@ static BOOL CALLBACK PageUsbAllgemein(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         AddLine(hwnd,&y,S(T_GERAETEKLASSE),t);
         t[0]=0; scat(t,"USB "); catbcd(t,g->UsbFassung); scat(t,", "); scat(t,UsbTempo(g->Geschwindigkeit));
         AddLine(hwnd,&y,S(T_ANSCHLUSS),t);
-        t[0]=0; scat(t,"Bus "); catnum(t,g->Bus+1); scat(t,", Adresse "); catnum(t,g->Adresse);
-        if(g->Tiefe>0){ scat(t,", Hub-Anschluss "); catnum(t,g->Anschluss);
-                        scat(t," (Tiefe "); catnum(t,g->Tiefe); scat(t,")"); }
+        t[0]=0; scat(t,"Bus "); catnum(t,g->Bus+1); scat(t,TX(", Adresse ", ", address ")); catnum(t,g->Adresse);
+        if(g->Tiefe>0){ scat(t,TX(", Hub-Anschluss ", ", hub port ")); catnum(t,g->Anschluss);
+                        scat(t,TX(" (Tiefe ", " (depth ")); catnum(t,g->Tiefe); scat(t,")"); }
         AddLine(hwnd,&y,S(T_ORT),t);
         if(g->StromMa){ t[0]=0; catnum(t,g->StromMa); scat(t," mA");
                         AddLine(hwnd,&y,S(T_STROMBEDARF),t); }
-        t[0]=0; catnum(t,g->Konfigurationen); scat(t," Konfiguration(en), Endpunkt 0: ");
-        catnum(t,g->MaxPaket0); scat(t," Byte");
+        t[0]=0; catnum(t,g->Konfigurationen); scat(t,TX(" Konfiguration(en), Endpunkt 0: ", " configuration(s), endpoint 0: "));
+        catnum(t,g->MaxPaket0); scat(t,TX(" Byte", " bytes"));
         AddLine(hwnd,&y,S(T_AUFBAU),t);
         if(UsbOhneTreiber(g))
-            AddText(hwnd,y+6,40,"Kein Treiber haengt an diesem Geraet.  Der USB-Treiber stellt "
-                    "es roh bereit (\\\\.\\UsbDevN) -- ein Programm kann es so ansprechen.");
+            AddText(hwnd,y+6,40,TX("Kein Treiber haengt an diesem Geraet.  Der USB-Treiber stellt "
+                    "es roh bereit (\\\\.\\UsbDevN) -- ein Programm kann es so ansprechen.", "No driver is attached to this device.  The USB driver provides it raw (\\\\.\\UsbDevN) -- a program can access it that way."));
         return TRUE;
     }
     return FALSE;
@@ -1342,18 +1346,18 @@ static BOOL CALLBACK PageUsbSchnittstellen(HWND hwnd, UINT msg, WPARAM wp, LPARA
     if(msg==WM_INITDIALOG && gUsbSel>=0){
         const NTU_USB_GERAET* g=&gUsb.Geraet[gUsbSel];
         char l[48], t[200]; int y=12, i;
-        if(g->AnzahlIf==0) AddLine(hwnd,&y,"","keine Schnittstellen gemeldet");
+        if(g->AnzahlIf==0) AddLine(hwnd,&y,"",TX("keine Schnittstellen gemeldet", "no interfaces reported"));
         for(i=0;i<g->AnzahlIf;i++){
             const NTU_USB_IF* x=&g->If[i];
-            l[0]=0; scat(l,"Schnittstelle "); catnum(l,x->Nummer); scat(l,":");
+            l[0]=0; scat(l,TX("Schnittstelle ", "Interface ")); catnum(l,x->Nummer); scat(l,":");
             t[0]=0; scat(t,UsbKlasse(x->Klasse,x->Unterklasse,x->Protokoll));
             scat(t," ("); cathex(t,x->Klasse,2); scat(t,"/"); cathex(t,x->Unterklasse,2);
-            scat(t,"/"); cathex(t,x->Protokoll,2); scat(t,"), Treiber: ");
+            scat(t,"/"); cathex(t,x->Protokoll,2); scat(t,TX("), Treiber: ", "), driver: "));
             scat(t, x->Treiber[0] ? x->Treiber : S(T_KEIN_TREIBER));
             AddLine(hwnd,&y,l,t);
         }
-        AddText(hwnd,y+8,40,"Treibernamen wie im FreeBSD-USB-Stapel: ukbd = Tastatur, "
-                "ums = Maus, umass = Massenspeicher, ntujoy = Gamepad, ntugen = roh.");
+        AddText(hwnd,y+8,40,TX("Treibernamen wie im FreeBSD-USB-Stapel: ukbd = Tastatur, "
+                "ums = Maus, umass = Massenspeicher, ntujoy = Gamepad, ntugen = roh.", "Driver names as in the FreeBSD USB stack: ukbd = keyboard, ums = mouse, umass = mass storage, ntujoy = gamepad, ntugen = raw."));
         return TRUE;
     }
     return FALSE;
@@ -1377,7 +1381,7 @@ static void ShowUsbProperties(HWND parent, int idx)
     }
     psp[0].pszTitle=S(T_ALLGEMEIN);       psp[0].pfnDlgProc=(DLGPROC)PageUsbAllgemein;
     psp[1].pszTitle=S(T_SCHNITTSTELLEN);  psp[1].pfnDlgProc=(DLGPROC)PageUsbSchnittstellen;
-    titel[0]=0; UsbName(&gUsb.Geraet[idx],titel,200); scat(titel," Eigenschaften");
+    titel[0]=0; UsbName(&gUsb.Geraet[idx],titel,200); scat(titel,TX(" Eigenschaften", " Properties"));
     memset(&psh,0,sizeof(psh));
     psh.dwSize      = PROPSHEETHEADERA_V1_SIZE;
     psh.dwFlags     = PSH_PROPSHEETPAGE | PSH_NOAPPLYNOW;
@@ -1407,8 +1411,8 @@ static void ShowProperties(HWND parent)
         psp[i].pResource   = (LPCDLGTEMPLATEA)&gTpl;
     }
     psp[0].pszTitle=S(T_ALLGEMEIN);  psp[0].pfnDlgProc=(DLGPROC)PageAllgemein;
-    psp[1].pszTitle="Treiber";    psp[1].pfnDlgProc=(DLGPROC)PageTreiber;
-    psp[2].pszTitle="Ressourcen"; psp[2].pfnDlgProc=(DLGPROC)PageRessourcen;
+    psp[1].pszTitle=S(T_TREIBER);    psp[1].pfnDlgProc=(DLGPROC)PageTreiber;
+    psp[2].pszTitle=S(T_RESSOURCEN); psp[2].pfnDlgProc=(DLGPROC)PageRessourcen;
 
     titel[0]=0;
     { const char* h=VendorName(gDev[gSel].VendorID);
@@ -1422,7 +1426,7 @@ static void ShowProperties(HWND parent)
           cathex(titel,gDev[gSel].DeviceID,4);
       }
     }
-    scat(titel," Eigenschaften");
+    scat(titel,TX(" Eigenschaften", " Properties"));
 
     memset(&psh,0,sizeof(psh));
     psh.dwSize      = PROPSHEETHEADERA_V1_SIZE;
@@ -1475,13 +1479,13 @@ static void DumpDienste(void)
     HKEY root, k;
     DWORD idx=0, gefunden=0;
 
-    DAdd("DIENSTE MIT DevMgrGeraet-VERMERK\r\n");
-    DAdd("Dienst          Kennung                        Start                  Zustand\r\n");
+    DAdd(TX("DIENSTE MIT DevMgrGeraet-VERMERK\r\n", "SERVICES WITH A DevMgrGeraet NOTE\r\n"));
+    DAdd(TX("Dienst          Kennung                        Start                  Zustand\r\n", "Service         ID                             Start                  State\r\n"));
     DAdd("-----------------------------------------------------------------------------\r\n");
 
     if(RegOpenKeyExA(HKEY_LOCAL_MACHINE,SVCROOT,0,
                      KEY_ENUMERATE_SUB_KEYS,&root)!=ERROR_SUCCESS){
-        DAdd("(Services-Schluessel nicht lesbar)\r\n");
+        DAdd(TX("(Services-Schluessel nicht lesbar)\r\n", "(Services key not readable)\r\n"));
         return;
     }
     for(;;){
@@ -1511,25 +1515,25 @@ static void DumpDienste(void)
     RegCloseKey(root);
 
     if(!gefunden)
-        DAdd("(keiner -- kein Treiber wurde ueber \"Treiber einrichten\" angelegt)\r\n");
+        DAdd(TX("(keiner -- kein Treiber wurde ueber \"Treiber einrichten\" angelegt)\r\n", "(none -- no driver was set up via \"Install driver\")\r\n"));
 }
 
 /*  USB-Geraete im Stil von lsusb.  */
 static void DumpUsb(void)
 {
     DWORD i; int k; char z[200];
-    DAdd("\r\nUSB-GERAETE");
-    if(!gUsbOk){ DAdd(" -- USB-Treiber (usbnt) nicht geladen\r\n"); return; }
-    DAdd(" (ueber "); DAdd(gUsbQuelle); DAdd(")\r\n");
+    DAdd(TX("\r\nUSB-GERAETE", "\r\nUSB DEVICES"));
+    if(!gUsbOk){ DAdd(TX(" -- USB-Treiber (usbnt) nicht geladen\r\n", " -- USB driver (usbnt) not loaded\r\n")); return; }
+    DAdd(TX(" (ueber ", " (via ")); DAdd(gUsbQuelle); DAdd(")\r\n");
     for(i=0;i<gUsb.Anzahl;i++){
         const NTU_USB_GERAET* g=&gUsb.Geraet[i];
         z[0]=0; scat(z,"Bus "); if(g->Bus+1<100) scat(z,"0"); if(g->Bus+1<10) scat(z,"0"); catnum(z,g->Bus+1);
         scat(z," Device "); if(g->Adresse<100) scat(z,"0"); if(g->Adresse<10) scat(z,"0"); catnum(z,g->Adresse);
         scat(z,": ID "); cathex(z,g->Vendor,4); scat(z,":"); cathex(z,g->Product,4); scat(z," ");
         DAdd(z); z[0]=0; UsbName(g,z,sizeof(z)); DAdd(z); DAdd("\r\n");
-        z[0]=0; scat(z,"    "); scat(z,UsbTempo(g->Geschwindigkeit)); scat(z,", Klasse ");
+        z[0]=0; scat(z,"    "); scat(z,UsbTempo(g->Geschwindigkeit)); scat(z,TX(", Klasse ", ", class "));
         scat(z,UsbKlasse(g->Klasse,g->Unterklasse,g->Protokoll));
-        if(g->Tiefe){ scat(z,", Hub-Anschluss "); catnum(z,g->Anschluss); scat(z," an Adresse "); catnum(z,g->ElternAdresse); }
+        if(g->Tiefe){ scat(z,TX(", Hub-Anschluss ", ", hub port ")); catnum(z,g->Anschluss); scat(z,TX(" an Adresse ", " at address ")); catnum(z,g->ElternAdresse); }
         DAdd(z); DAdd("\r\n");
         for(k=0;k<g->AnzahlIf;k++){
             z[0]=0; scat(z,"    If "); catnum(z,g->If[k].Nummer); scat(z,": ");
@@ -1549,26 +1553,26 @@ static void DumpDiagnose(HWND parent)
 
     gDumpLen=0; gDump[0]=0;
 
-    DAdd("Geraetemanager -- Diagnose\r\n");
+    DAdd(TX("Geraetemanager -- Diagnose\r\n", "Device Manager -- diagnostics\r\n"));
     DAdd("==========================\r\n\r\n");
 
     n=sizeof(t);
-    if(GetComputerNameA(t,&n)){ DAdd("Rechner    "); DAdd(t); DAdd("\r\n"); }
+    if(GetComputerNameA(t,&n)){ DAdd(TX("Rechner    ", "Computer   ")); DAdd(t); DAdd("\r\n"); }
 
     DAdd("PCI.IDS    ");
     if(PciIdsLoaded()){
-        DAdd(PciIdsSource()); DAdd(", "); DNum(PciIdsVendorCount()); DAdd(" Hersteller");
-    } else DAdd("nicht gefunden");
+        DAdd(PciIdsSource()); DAdd(", "); DNum(PciIdsVendorCount()); DAdd(TX(" Hersteller", " vendors"));
+    } else DAdd(TX("nicht gefunden", "not found"));
     DAdd("\r\n");
 
-    DAdd("Geraete    "); DNum(gDevCount); DAdd("\r\n");
-    DAdd("Bereiche   "); DNum(gClaimCount); DAdd("\r\n\r\n");
+    DAdd(TX("Geraete    ", "Devices    ")); DNum(gDevCount); DAdd("\r\n");
+    DAdd(TX("Bereiche   ", "Ranges     ")); DNum(gClaimCount); DAdd("\r\n\r\n");
 
     /* --- Geraete --- */
 
-    DAdd("GERAETE\r\n");
-    DAdd("Ort     Ven  Dev  Kl/Su Rev  Basisadressen                 "
-         "Dienst          Quelle\r\n");
+    DAdd(TX("GERAETE\r\n", "DEVICES\r\n"));
+    DAdd(TX("Ort     Ven  Dev  Kl/Su Rev  Basisadressen                 "
+         "Dienst          Quelle\r\n", "Loc     Ven  Dev  Cl/Su Rev  Base addresses                Service         Source\r\n"));
     DAdd("--------------------------------------------------------------"
          "-----------------------------------\r\n");
 
@@ -1601,16 +1605,16 @@ static void DumpDiagnose(HWND parent)
         DAdd("\r\n");
     }
 
-    DAdd("\r\np = Portbereich, m = Speicherbereich\r\n\r\n");
+    DAdd(TX("\r\np = Portbereich, m = Speicherbereich\r\n\r\n", "\r\np = port range, m = memory range\r\n\r\n"));
 
     /* --- ResourceMap --- */
 
-    DAdd("BELEGTE BEREICHE AUS HKLM\\HARDWARE\\RESOURCEMAP\r\n");
-    DAdd("Treiber                    Bus  Typ       Anfang\r\n");
+    DAdd(TX("BELEGTE BEREICHE AUS HKLM\\HARDWARE\\RESOURCEMAP\r\n", "CLAIMED RANGES FROM HKLM\\HARDWARE\\RESOURCEMAP\r\n"));
+    DAdd(TX("Treiber                    Bus  Typ       Anfang\r\n", "Driver                     Bus  Type      Start\r\n"));
     DAdd("-------------------------------------------------\r\n");
 
     if(!gClaimCount)
-        DAdd("(keine -- kein Treiber hat Bereiche eingetragen)\r\n");
+        DAdd(TX("(keine -- kein Treiber hat Bereiche eingetragen)\r\n", "(none -- no driver has entered ranges)\r\n"));
 
     for(i=0;i<gClaimCount;i++){
         DCol(gClaim[i].Service,27);
@@ -1624,12 +1628,12 @@ static void DumpDiagnose(HWND parent)
     DAdd("\r\n");
     DumpDienste();
 
-    DAdd("\r\nHINWEIS\r\n");
-    DAdd("Steht bei einem Geraet kein Dienst, dann pruefen: taucht der "
+    DAdd(TX("\r\nHINWEIS\r\n", "\r\nNOTE\r\n"));
+    DAdd(TX("Steht bei einem Geraet kein Dienst, dann pruefen: taucht der "
          "Treiber\r\noben unter den Bereichen ueberhaupt auf?  Wenn nein, "
          "traegt er nichts\r\nein und laesst sich nur ueber den "
          "DevMgrGeraet-Vermerk zuordnen.  Wenn ja,\r\nvergleichen Sie seinen "
-         "Anfang mit den Basisadressen des Geraets.\r\n");
+         "Anfang mit den Basisadressen des Geraets.\r\n", "If a device shows no service, check: does the driver appear among the\r\nranges above at all?  If not, it enters nothing and can only be\r\nassigned via the DevMgrGeraet note.  If it does, compare its start\r\nwith the base addresses of the device.\r\n"));
 
     /* --- schreiben --- */
 
@@ -1640,8 +1644,8 @@ static void DumpDiagnose(HWND parent)
 
     h=CreateFileA(pfad,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     if(h==INVALID_HANDLE_VALUE){
-        MessageBoxA(parent,"Die Diagnosedatei liess sich nicht anlegen.",
-                    "Diagnose",MB_OK|MB_ICONSTOP);
+        MessageBoxA(parent,TX("Die Diagnosedatei liess sich nicht anlegen.", "The diagnostics file could not be created."),
+                    TX("Diagnose", "Diagnostics"),MB_OK|MB_ICONSTOP);
         return;
     }
     WriteFile(h,gDump,gDumpLen,&geschrieben,NULL);
@@ -1649,9 +1653,9 @@ static void DumpDiagnose(HWND parent)
     CloseHandle(h);
 
     t[0]=0;
-    scat(t,"Geschrieben:\r\n\r\n");
+    scat(t,TX("Geschrieben:\r\n\r\n", "Written:\r\n\r\n"));
     scatlim(t,pfad,180);
-    MessageBoxA(parent,t,"Diagnose",MB_OK|MB_ICONINFORMATION);
+    MessageBoxA(parent,t,TX("Diagnose", "Diagnostics"),MB_OK|MB_ICONINFORMATION);
 }
 
 /* ---------------- Treiber einrichten ---------------- */
@@ -1731,7 +1735,7 @@ static void MerkeGeraet(const char* dienst)
 
 static void Sagen(HWND p, const char* text, UINT art)
 {
-    MessageBoxA(p,text,"Treiber einrichten",MB_OK|art);
+    MessageBoxA(p,text,TX("Treiber einrichten", "Install driver"),MB_OK|art);
 }
 
 /* ---------------- PCI.IDS aktualisieren ---------------- */
@@ -1744,10 +1748,10 @@ static void TitelSetzen(HWND hwnd)
     if(PciIdsLoaded()){
         scat(cap,"PCI.IDS");
         PciIdsStand(stand,sizeof(stand));
-        if(stand[0]){ scat(cap," vom "); scat(cap,stand); }
-        scat(cap,", "); catnum(cap,PciIdsVendorCount()); scat(cap," Hersteller");
+        if(stand[0]){ scat(cap,TX(" vom ", " dated ")); scat(cap,stand); }
+        scat(cap,", "); catnum(cap,PciIdsVendorCount()); scat(cap,TX(" Hersteller", " vendors"));
     } else {
-        scat(cap,"PCI.IDS nicht gefunden, nur eingebaute Namen");
+        scat(cap,TX("PCI.IDS nicht gefunden, nur eingebaute Namen", "PCI.IDS not found, built-in names only"));
     }
     SetWindowTextA(hwnd,cap);
 }
@@ -1772,7 +1776,7 @@ static void LadeFortschritt(DWORD n)
 {
     char t[80]; MSG m;
     if(!gLadeFenster) return;
-    scpy(t,"Geraetemanager  --  lade PCI.IDS: "); catnum(t,n/1024); scat(t," KB");
+    scpy(t,TX("Geraetemanager  --  lade PCI.IDS: ", "Device Manager  --  loading PCI.IDS: ")); catnum(t,n/1024); scat(t," KB");
     SetWindowTextA(gLadeFenster,t);
     while(PeekMessageA(&m,NULL,WM_PAINT,WM_PAINT,PM_REMOVE)) DispatchMessageA(&m);
 }
@@ -1814,7 +1818,7 @@ static BOOL PciholeHolen(const char* prog, const char* url, BYTE** daten, DWORD*
     scat(ziel,"PCIIDS.TMP"); DeleteFileA(ziel);
 
     memset(&sa,0,sizeof(sa)); sa.nLength=sizeof(sa); sa.bInheritHandle=TRUE;
-    if(!CreatePipe(&lesen,&schreiben,&sa,0)){ scpy(fehler,"Pipe fehlgeschlagen"); return FALSE; }
+    if(!CreatePipe(&lesen,&schreiben,&sa,0)){ scpy(fehler,TX("Pipe fehlgeschlagen", "pipe failed")); return FALSE; }
     memset(&si,0,sizeof(si)); si.cb=sizeof(si);
     si.dwFlags=STARTF_USESTDHANDLES|STARTF_USESHOWWINDOW; si.wShowWindow=SW_HIDE;
     si.hStdOutput=schreiben; si.hStdError=schreiben; si.hStdInput=GetStdHandle(STD_INPUT_HANDLE);
@@ -1822,7 +1826,7 @@ static BOOL PciholeHolen(const char* prog, const char* url, BYTE** daten, DWORD*
     scatlim(zeile,url,600); scat(zeile,"\" \""); scat(zeile,ziel); scat(zeile,"\"");
     if(!CreateProcessA(NULL,zeile,NULL,NULL,TRUE,0,NULL,NULL,&si,&pi)){
         CloseHandle(lesen); CloseHandle(schreiben);
-        scpy(fehler,"PCIHOLE.EXE liess sich nicht starten."); return FALSE;
+        scpy(fehler,TX("PCIHOLE.EXE liess sich nicht starten.", "PCIHOLE.EXE could not be started.")); return FALSE;
     }
     CloseHandle(schreiben);
     rest[0]=0;
@@ -1848,20 +1852,20 @@ static BOOL PciholeHolen(const char* prog, const char* url, BYTE** daten, DWORD*
     WaitForSingleObject(pi.hProcess,120000);
     GetExitCodeProcess(pi.hProcess,&code);
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-    if(code!=0){ if(!fehler[0]) scpy(fehler,"PCIHOLE.EXE meldet einen Fehler."); DeleteFileA(ziel); return FALSE; }
+    if(code!=0){ if(!fehler[0]) scpy(fehler,TX("PCIHOLE.EXE meldet einen Fehler.", "PCIHOLE.EXE reports an error.")); DeleteFileA(ziel); return FALSE; }
 
     h=CreateFileA(ziel,GENERIC_READ,0,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
-    if(h==INVALID_HANDLE_VALUE){ scpy(fehler,"PCIHOLE.EXE hat keine Datei geschrieben."); return FALSE; }
+    if(h==INVALID_HANDLE_VALUE){ scpy(fehler,TX("PCIHOLE.EXE hat keine Datei geschrieben.", "PCIHOLE.EXE wrote no file.")); return FALSE; }
     groesse=GetFileSize(h,NULL);
     if(groesse!=0xFFFFFFFF && groesse<=DL_MAX){
         *daten=(BYTE*)dl_neu(groesse+1);
         if(*daten && ReadFile(h,*daten,groesse,&gelesen,NULL) && gelesen==groesse) ok=TRUE;
     }
     CloseHandle(h); DeleteFileA(ziel);
-    if(!ok){ dl_weg(*daten); *daten=NULL; scpy(fehler,"Geladene Datei unlesbar."); return FALSE; }
+    if(!ok){ dl_weg(*daten); *daten=NULL; scpy(fehler,TX("Geladene Datei unlesbar.", "Downloaded file unreadable.")); return FALSE; }
     if(!DlPruefe(*daten,groesse)){
         dl_weg(*daten); *daten=NULL;
-        scpy(fehler,"Die geladene Datei ist keine PCI.IDS (zu klein oder falscher Inhalt).  Die vorhandene bleibt.");
+        scpy(fehler,TX("Die geladene Datei ist keine PCI.IDS (zu klein oder falscher Inhalt).  Die vorhandene bleibt.", "The downloaded file is not a PCI.IDS (too small or wrong content).  The existing one stays."));
         return FALSE;
     }
     *laenge=groesse;
@@ -1888,23 +1892,23 @@ static BOOL PciIdsSchreiben(HWND parent, const BYTE* b, DWORD n)
     scpy(alt,ziel); scat(alt,".ALT");
     h=CreateFileA(neu,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     if(h==INVALID_HANDLE_VALUE){
-        scpy(t,"Die Datei liess sich nicht anlegen:\r\n\r\n"); scatlim(t,neu,300);
-        scat(t,"\r\n\r\nFehlen Administratorrechte?");
+        scpy(t,TX("Die Datei liess sich nicht anlegen:\r\n\r\n", "The file could not be created:\r\n\r\n")); scatlim(t,neu,300);
+        scat(t,TX("\r\n\r\nFehlen Administratorrechte?", "\r\n\r\nMissing administrator rights?"));
         MessageBoxA(parent,t,"PCI.IDS",MB_OK|MB_ICONSTOP); return FALSE;
     }
     if(!WriteFile(h,b,n,&w,NULL) || w!=n){ CloseHandle(h); DeleteFileA(neu);
-        MessageBoxA(parent,"Schreiben fehlgeschlagen (Platte voll?).","PCI.IDS",MB_OK|MB_ICONSTOP); return FALSE; }
+        MessageBoxA(parent,TX("Schreiben fehlgeschlagen (Platte voll?).", "Writing failed (disk full?)."),"PCI.IDS",MB_OK|MB_ICONSTOP); return FALSE; }
     FlushFileBuffers(h); CloseHandle(h);
 
     PciIdsStand(vorher,sizeof(vorher));
     if(GetFileAttributesA(ziel)!=0xFFFFFFFF){
         DeleteFileA(alt);
         if(!MoveFileA(ziel,alt)){ DeleteFileA(neu);
-            MessageBoxA(parent,"Die alte PCI.IDS liess sich nicht umbenennen.","PCI.IDS",MB_OK|MB_ICONSTOP); return FALSE; }
+            MessageBoxA(parent,TX("Die alte PCI.IDS liess sich nicht umbenennen.", "The old PCI.IDS could not be renamed."),"PCI.IDS",MB_OK|MB_ICONSTOP); return FALSE; }
     }
     if(!MoveFileA(neu,ziel)){
         MoveFileA(alt,ziel);
-        MessageBoxA(parent,"Die neue PCI.IDS liess sich nicht einsetzen; die alte bleibt.","PCI.IDS",MB_OK|MB_ICONSTOP);
+        MessageBoxA(parent,TX("Die neue PCI.IDS liess sich nicht einsetzen; die alte bleibt.", "The new PCI.IDS could not be put in place; the old one stays."),"PCI.IDS",MB_OK|MB_ICONSTOP);
         return FALSE;
     }
 
@@ -1914,12 +1918,12 @@ static BOOL PciIdsSchreiben(HWND parent, const BYTE* b, DWORD n)
     TitelSetzen(gIdsHaupt);
 
     PciIdsStand(nachher,sizeof(nachher));
-    scpy(t,"PCI.IDS aktualisiert.\r\n\r\n");
-    if(vorher[0]){ scat(t,"Bisher:  "); scat(t,vorher); scat(t,"\r\n"); }
-    scat(t,"Jetzt:   "); scat(t,nachher[0]?nachher:"(ohne Standangabe)");
-    scat(t,", "); catnum(t,PciIdsVendorCount()); scat(t," Hersteller\r\n\r\n");
+    scpy(t,TX("PCI.IDS aktualisiert.\r\n\r\n", "PCI.IDS updated.\r\n\r\n"));
+    if(vorher[0]){ scat(t,TX("Bisher:  ", "Before:  ")); scat(t,vorher); scat(t,"\r\n"); }
+    scat(t,TX("Jetzt:   ", "Now:     ")); scat(t,nachher[0]?nachher:TX("(ohne Standangabe)", "(no date)"));
+    scat(t,", "); catnum(t,PciIdsVendorCount()); scat(t,TX(" Hersteller\r\n\r\n", " vendors\r\n\r\n"));
     scatlim(t,ziel,300);
-    if(GetFileAttributesA(alt)!=0xFFFFFFFF){ scat(t,"\r\n(die vorige liegt als "); scatlim(t,alt,250); scat(t,")"); }
+    if(GetFileAttributesA(alt)!=0xFFFFFFFF){ scat(t,TX("\r\n(die vorige liegt als ", "\r\n(the previous one is kept as ")); scatlim(t,alt,250); scat(t,")"); }
     MessageBoxA(parent,t,"PCI.IDS",MB_OK|MB_ICONINFORMATION);
     return TRUE;
 }
@@ -1932,19 +1936,19 @@ static void PciIdsFenster(HWND parent)
 
     gIdsHaupt=parent;
     PciIdsUrl(url,sizeof(url));
-    scpy(t,"Vorhandene PCI.IDS:  ");
+    scpy(t,TX("Vorhandene PCI.IDS:  ", "Existing PCI.IDS:  "));
     if(q){ scatlim(t,q,260); PciIdsStand(stand,sizeof(stand));
-           scat(t,"\r\nStand:  "); scat(t,stand[0]?stand:S(T_UNBEKANNT));
-           scat(t,", "); catnum(t,PciIdsVendorCount()); scat(t," Hersteller"); }
-    else scat(t,"keine -- es gelten nur die eingebauten Namen");
-    scat(t,"\r\n\r\nAktualisieren?\r\n\r\n"
-           "Ja  =  aus dem Internet laden:\r\n      ");
+           scat(t,TX("\r\nStand:  ", "\r\nDate:  ")); scat(t,stand[0]?stand:S(T_UNBEKANNT));
+           scat(t,", "); catnum(t,PciIdsVendorCount()); scat(t,TX(" Hersteller", " vendors")); }
+    else scat(t,TX("keine -- es gelten nur die eingebauten Namen", "none -- only the built-in names apply"));
+    scat(t,TX("\r\n\r\nAktualisieren?\r\n\r\n"
+           "Ja  =  aus dem Internet laden:\r\n      ", "\r\n\r\nUpdate?\r\n\r\nYes  =  download from the Internet:\r\n      "));
     scatlim(t,url,300);
-    scat(t,"\r\n      (https:// ueber PCIHOLE.EXE mit TLS 1.2 und Zertifikatspruefung;\r\n"
+    scat(t,TX("\r\n      (https:// ueber PCIHOLE.EXE mit TLS 1.2 und Zertifikatspruefung;\r\n"
            "       fehlt es, wird http:// versucht)\r\n\r\n"
            "Nein  =  aus einer Datei uebernehmen\r\n"
            "      (z. B. auf einem anderen Rechner geladen)\r\n\r\n"
-           "Abbrechen  =  nichts aendern");
+           "Abbrechen  =  nichts aendern", "\r\n      (https:// via PCIHOLE.EXE with TLS 1.2 and certificate check;\r\n       without it, http:// is tried)\r\n\r\nNo  =  take it from a file\r\n      (e.g. downloaded on another computer)\r\n\r\nCancel  =  change nothing"));
     wahl=MessageBoxA(parent,t,"PCI.IDS",MB_YESNOCANCEL|MB_ICONQUESTION|MB_DEFBUTTON3);
 
     if(wahl==IDYES){
@@ -1970,8 +1974,8 @@ static void PciIdsFenster(HWND parent)
                 scpy(nurhttp,"http://"); scatlim(nurhttp,url+8,500);
                 gut=DlHolen(nurhttp,&b,&n,fehler,sizeof(fehler),LadeFortschritt);
                 if(!gut){ static char f2[800]; scpy(f2,fehler);
-                    scpy(fehler,"Fuer https:// fehlt PCIHOLE.EXE (mit CACERT.PEM).  Der Versuch "
-                         "mit http:// scheiterte: "); scatlim(fehler,f2,sizeof(fehler)-120); }
+                    scpy(fehler,TX("Fuer https:// fehlt PCIHOLE.EXE (mit CACERT.PEM).  Der Versuch "
+                         "mit http:// scheiterte: ", "PCIHOLE.EXE (with CACERT.PEM) is missing for https://.  The attempt with http:// failed: ")); scatlim(fehler,f2,sizeof(fehler)-120); }
             }
 #endif
         } else gut=DlHolen(url,&b,&n,fehler,sizeof(fehler),LadeFortschritt);
@@ -1982,7 +1986,7 @@ static void PciIdsFenster(HWND parent)
         } else {
             gLadeFenster=NULL; SetCursor(alt); EnableWindow(parent,TRUE);
             TitelSetzen(gIdsHaupt);
-            scpy(t,"Laden fehlgeschlagen:\r\n\r\n"); scatlim(t,fehler,650);
+            scpy(t,TX("Laden fehlgeschlagen:\r\n\r\n", "Download failed:\r\n\r\n")); scatlim(t,fehler,650);
             MessageBoxA(parent,t,"PCI.IDS",MB_OK|MB_ICONEXCLAMATION);
         }
         SetForegroundWindow(parent);
@@ -1993,24 +1997,24 @@ static void PciIdsFenster(HWND parent)
         memset(&ofn,0,sizeof(ofn));
         ofn.lStructSize  = OPENFILENAME_SIZE_VERSION_400;
         ofn.hwndOwner    = parent;
-        ofn.lpstrFilter  = "PCI.IDS\0pci.ids;*.ids\0Alle Dateien\0*.*\0";
+        ofn.lpstrFilter  = TX("PCI.IDS\0pci.ids;*.ids\0Alle Dateien\0*.*\0", "PCI.IDS\0pci.ids;*.ids\0All files\0*.*\0");
         ofn.nFilterIndex = 1;
         ofn.lpstrFile    = datei;
         ofn.nMaxFile     = MAX_PATH;
-        ofn.lpstrTitle   = "PCI.IDS uebernehmen";
+        ofn.lpstrTitle   = TX("PCI.IDS uebernehmen", "Take over PCI.IDS");
         ofn.Flags        = OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY;
         if(!GetOpenFileNameA(&ofn)) return;
         h=CreateFileA(datei,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
-        if(h==INVALID_HANDLE_VALUE){ MessageBoxA(parent,"Die Datei liess sich nicht oeffnen.","PCI.IDS",MB_OK|MB_ICONSTOP); return; }
+        if(h==INVALID_HANDLE_VALUE){ MessageBoxA(parent,TX("Die Datei liess sich nicht oeffnen.", "The file could not be opened."),"PCI.IDS",MB_OK|MB_ICONSTOP); return; }
         n=GetFileSize(h,NULL);
-        if(n==0xFFFFFFFF || n>DL_MAX){ CloseHandle(h); MessageBoxA(parent,"Die Datei ist zu gross.","PCI.IDS",MB_OK|MB_ICONSTOP); return; }
+        if(n==0xFFFFFFFF || n>DL_MAX){ CloseHandle(h); MessageBoxA(parent,TX("Die Datei ist zu gross.", "The file is too large."),"PCI.IDS",MB_OK|MB_ICONSTOP); return; }
         b=(BYTE*)VirtualAlloc(NULL,n+1,MEM_COMMIT,PAGE_READWRITE);
         if(!b){ CloseHandle(h); return; }
         ReadFile(h,b,n,&gelesen,NULL); CloseHandle(h);
         if(gelesen!=n || !DlPruefe(b,n)){
             VirtualFree(b,0,MEM_RELEASE);
-            MessageBoxA(parent,"Das ist keine PCI.IDS (zu klein oder falscher Inhalt).  "
-                        "Die vorhandene bleibt.","PCI.IDS",MB_OK|MB_ICONEXCLAMATION);
+            MessageBoxA(parent,TX("Das ist keine PCI.IDS (zu klein oder falscher Inhalt).  "
+                        "Die vorhandene bleibt.", "That is not a PCI.IDS (too small or wrong content).  The existing one stays."),"PCI.IDS",MB_OK|MB_ICONEXCLAMATION);
             return;
         }
         PciIdsSchreiben(parent,b,n);
@@ -2034,13 +2038,13 @@ static void InstallDriver(HWND parent)
     memset(&ofn,0,sizeof(ofn));
     ofn.lStructSize    = OPENFILENAME_SIZE_VERSION_400;
     ofn.hwndOwner      = parent;
-    ofn.lpstrFilter    = "Treiber (*.sys)\0*.sys\0Alle Dateien\0*.*\0";
+    ofn.lpstrFilter    = TX("Treiber (*.sys)\0*.sys\0Alle Dateien\0*.*\0", "Drivers (*.sys)\0*.sys\0All files\0*.*\0");
     ofn.nFilterIndex   = 1;
     ofn.lpstrFile      = datei;
     ofn.nMaxFile       = MAX_PATH;
     ofn.lpstrFileTitle = kurz;
     ofn.nMaxFileTitle  = MAX_PATH;
-    ofn.lpstrTitle     = "Treiberdatei waehlen";
+    ofn.lpstrTitle     = TX("Treiberdatei waehlen", "Choose driver file");
     ofn.lpstrDefExt    = "sys";
     ofn.Flags          = OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_HIDEREADONLY;
 
@@ -2048,9 +2052,9 @@ static void InstallDriver(HWND parent)
 
     if(!DienstnameAus(kurz,dienst)){
         Sagen(parent,
-            "Aus diesem Dateinamen laesst sich kein Dienstname bilden.\r\n\r\n"
+            TX("Aus diesem Dateinamen laesst sich kein Dienstname bilden.\r\n\r\n"
             "Erlaubt sind Buchstaben, Ziffern, Strich und Unterstrich, "
-            "hoechstens 31 Zeichen bis zum Punkt.",
+            "hoechstens 31 Zeichen bis zum Punkt.", "No service name can be made from this file name.\r\n\r\nAllowed are letters, digits, hyphen and underscore, at most 31 characters before the dot."),
             MB_ICONSTOP);
         return;
     }
@@ -2061,14 +2065,14 @@ static void InstallDriver(HWND parent)
     scpy(ziel,sysdir); scat(ziel,"drivers\\"); scat(ziel,kurz);
 
     text[0]=0;
-    scat(text,"Treiber einrichten?\r\n\r\n");
-    scat(text,"Datei     "); scatlim(text,datei,200); scat(text,"\r\n");
-    scat(text,"Ziel      "); scatlim(text,ziel,200);  scat(text,"\r\n");
-    scat(text,"Dienst    "); scat(text,dienst);       scat(text,"\r\n");
-    scat(text,"Start     manuell\r\n\r\n");
-    scat(text,"Der Treiber wird kopiert und eingetragen, aber nicht "
-              "in den Startablauf gehaengt.");
-    if(MessageBoxA(parent,text,"Treiber einrichten",
+    scat(text,TX("Treiber einrichten?\r\n\r\n", "Install driver?\r\n\r\n"));
+    scat(text,TX("Datei     ", "File      ")); scatlim(text,datei,200); scat(text,"\r\n");
+    scat(text,TX("Ziel      ", "Target    ")); scatlim(text,ziel,200);  scat(text,"\r\n");
+    scat(text,TX("Dienst    ", "Service   ")); scat(text,dienst);       scat(text,"\r\n");
+    scat(text,TX("Start     manuell\r\n\r\n", "Start     manual\r\n\r\n"));
+    scat(text,TX("Der Treiber wird kopiert und eingetragen, aber nicht "
+              "in den Startablauf gehaengt.", "The driver is copied and registered, but not added to the startup sequence."));
+    if(MessageBoxA(parent,text,TX("Treiber einrichten", "Install driver"),
                    MB_OKCANCEL|MB_ICONQUESTION)!=IDOK) return;
 
     /* kopieren, falls die Datei nicht schon am Platz liegt */
@@ -2076,17 +2080,17 @@ static void InstallDriver(HWND parent)
     if(!ieq(datei,ziel)){
         if(GetFileAttributesA(ziel)!=0xFFFFFFFF){
             if(MessageBoxA(parent,
-                "Im Treiberverzeichnis liegt bereits eine Datei dieses Namens.\r\n\r\n"
-                "Ueberschreiben?","Treiber einrichten",
+                TX("Im Treiberverzeichnis liegt bereits eine Datei dieses Namens.\r\n\r\n"
+                "Ueberschreiben?", "A file of this name already exists in the drivers folder.\r\n\r\nOverwrite?"),TX("Treiber einrichten", "Install driver"),
                 MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2)!=IDYES) return;
         }
         if(!CopyFileA(datei,ziel,FALSE)){
             fehler=GetLastError();
             text[0]=0;
-            scat(text,"Die Datei liess sich nicht nach system32\\drivers kopieren.\r\n\r\n");
-            scat(text,"Fehler "); catnum(text,fehler); scat(text,"\r\n\r\n");
-            scat(text,"Ist der Treiber gerade geladen, haelt das System die Datei "
-                      "fest; dann zuerst anhalten.");
+            scat(text,TX("Die Datei liess sich nicht nach system32\\drivers kopieren.\r\n\r\n", "The file could not be copied to system32\\drivers.\r\n\r\n"));
+            scat(text,TX("Fehler ", "Error ")); catnum(text,fehler); scat(text,"\r\n\r\n");
+            scat(text,TX("Ist der Treiber gerade geladen, haelt das System die Datei "
+                      "fest; dann zuerst anhalten.", "If the driver is currently loaded, the system holds on to the file; stop it first."));
             Sagen(parent,text,MB_ICONSTOP);
             return;
         }
@@ -2097,8 +2101,8 @@ static void InstallDriver(HWND parent)
     scm=OpenSCManagerA(NULL,NULL,SC_MANAGER_ALL_ACCESS);
     if(!scm){
         Sagen(parent,
-            "Der Dienstverwalter laesst sich nicht oeffnen -- fehlen "
-            "Administratorrechte?",MB_ICONSTOP);
+            TX("Der Dienstverwalter laesst sich nicht oeffnen -- fehlen "
+            "Administratorrechte?", "The service manager cannot be opened -- missing administrator rights?"),MB_ICONSTOP);
         return;
     }
 
@@ -2108,8 +2112,8 @@ static void InstallDriver(HWND parent)
 
     if(!svc && GetLastError()==ERROR_SERVICE_EXISTS){
         if(MessageBoxA(parent,
-            "Ein Dienst dieses Namens ist bereits eingetragen.\r\n\r\n"
-            "Den vorhandenen Eintrag ersetzen?","Treiber einrichten",
+            TX("Ein Dienst dieses Namens ist bereits eingetragen.\r\n\r\n"
+            "Den vorhandenen Eintrag ersetzen?", "A service of this name is already registered.\r\n\r\nReplace the existing entry?"),TX("Treiber einrichten", "Install driver"),
             MB_YESNO|MB_ICONEXCLAMATION|MB_DEFBUTTON2)==IDYES){
 
             svc=OpenServiceA(scm,dienst,SERVICE_ALL_ACCESS);
@@ -2131,12 +2135,12 @@ static void InstallDriver(HWND parent)
     if(!svc){
         fehler=GetLastError();
         text[0]=0;
-        scat(text,"Der Dienst liess sich nicht anlegen.\r\n\r\nFehler ");
+        scat(text,TX("Der Dienst liess sich nicht anlegen.\r\n\r\nFehler ", "The service could not be created.\r\n\r\nError "));
         catnum(text,fehler);
         if(fehler==ERROR_SERVICE_MARKED_FOR_DELETE)
-            scat(text,"\r\n\r\nDer alte Eintrag ist noch in Benutzung und "
+            scat(text,TX("\r\n\r\nDer alte Eintrag ist noch in Benutzung und "
                       "verschwindet erst beim naechsten Start.  Danach "
-                      "noch einmal versuchen.");
+                      "noch einmal versuchen.", "\r\n\r\nThe old entry is still in use and only disappears at the next start.  Try again after that."));
         Sagen(parent,text,MB_ICONSTOP);
         CloseServiceHandle(scm);
         return;
@@ -2147,18 +2151,18 @@ static void InstallDriver(HWND parent)
     /* laden? */
 
     text[0]=0;
-    scat(text,"Eingetragen.\r\n\r\n");
-    scat(text,"Dienst    "); scat(text,dienst); scat(text,"\r\n");
-    scat(text,"Start     manuell\r\n\r\n");
-    scat(text,"Jetzt laden?\r\n\r\n");
-    scat(text,"Ein fehlerhafter Treiber kann das System dabei anhalten.  "
+    scat(text,TX("Eingetragen.\r\n\r\n", "Registered.\r\n\r\n"));
+    scat(text,TX("Dienst    ", "Service   ")); scat(text,dienst); scat(text,"\r\n");
+    scat(text,TX("Start     manuell\r\n\r\n", "Start     manual\r\n\r\n"));
+    scat(text,TX("Jetzt laden?\r\n\r\n", "Load now?\r\n\r\n"));
+    scat(text,TX("Ein fehlerhafter Treiber kann das System dabei anhalten.  "
               "Weil der Start auf manuell steht, kommt die Maschine "
-              "danach in jedem Fall wieder hoch.");
+              "danach in jedem Fall wieder hoch.", "A faulty driver can halt the system while doing so.  Because start is set to manual, the machine comes up again in any case afterwards."));
 
-    if(MessageBoxA(parent,text,"Treiber einrichten",
+    if(MessageBoxA(parent,text,TX("Treiber einrichten", "Install driver"),
                    MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)==IDYES){
         if(StartServiceA(svc,0,NULL)){
-            Sagen(parent,"Der Treiber ist geladen.",MB_ICONINFORMATION);
+            Sagen(parent,TX("Der Treiber ist geladen.", "The driver is loaded."),MB_ICONINFORMATION);
             gClaimCount=0;
             ReadResourceMap();
             Match();
@@ -2166,10 +2170,10 @@ static void InstallDriver(HWND parent)
         } else {
             fehler=GetLastError();
             text[0]=0;
-            scat(text,"Der Treiber liess sich nicht laden.\r\n\r\nFehler ");
+            scat(text,TX("Der Treiber liess sich nicht laden.\r\n\r\nFehler ", "The driver could not be loaded.\r\n\r\nError "));
             catnum(text,fehler);
-            scat(text,"\r\n\r\nDer Eintrag bleibt bestehen.  Er steht auf "
-                      "manuell und wird beim Start nicht angefasst.");
+            scat(text,TX("\r\n\r\nDer Eintrag bleibt bestehen.  Er steht auf "
+                      "manuell und wird beim Start nicht angefasst.", "\r\n\r\nThe entry remains.  It is set to manual and is not touched at startup."));
             Sagen(parent,text,MB_ICONSTOP);
         }
     }
@@ -2199,8 +2203,8 @@ static void EinrichtenStarten(HWND parent)
     GetSystemDirectoryA(exe,MAX_PATH-16);
     scat(exe,"\\devmgr.exe");
     if(GetFileAttributesA(exe)==0xFFFFFFFF){
-        MessageBoxA(parent,"DEVMGR.EXE fehlt in system32 -- USBINST ein legt es ab.",
-                    "Treiber einrichten",MB_OK|MB_ICONSTOP);
+        MessageBoxA(parent,TX("DEVMGR.EXE fehlt in system32 -- USBINST ein legt es ab.", "DEVMGR.EXE is missing in system32 -- USBINST ein puts it there."),
+                    TX("Treiber einrichten", "Install driver"),MB_OK|MB_ICONSTOP);
         return;
     }
     scpy(cmd,"\""); scat(cmd,exe); scat(cmd,"\" /einrichten");
@@ -2208,7 +2212,7 @@ static void EinrichtenStarten(HWND parent)
     if(CreateProcessA(exe,cmd,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)){
         CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     } else {
-        MessageBoxA(parent,"DEVMGR.EXE liess sich nicht starten.","Treiber einrichten",MB_OK|MB_ICONSTOP);
+        MessageBoxA(parent,TX("DEVMGR.EXE liess sich nicht starten.", "DEVMGR.EXE could not be started."),TX("Treiber einrichten", "Install driver"),MB_OK|MB_ICONSTOP);
     }
 }
 #endif
@@ -2246,7 +2250,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         gBtnRefresh=CreateWindowExA(0,"BUTTON",S(T_AKTUALISIEREN),
                 WS_CHILD|WS_VISIBLE|WS_TABSTOP,
                 0,0,100,24,hwnd,(HMENU)IDC_REFRESH,gInst,NULL);
-        gBtnClose=CreateWindowExA(0,"BUTTON","Schlie&ssen",
+        gBtnClose=CreateWindowExA(0,"BUTTON",TX("Schlie&ssen", "&Close"),
                 WS_CHILD|WS_VISIBLE|WS_TABSTOP,
                 0,0,100,24,hwnd,(HMENU)IDC_CLOSE,gInst,NULL);
 
@@ -2408,7 +2412,7 @@ static void FensterLaufenLassen(void)
         ww=wa.right-wa.left; wh=wa.bottom-wa.top;
         if(W>ww) W=ww;
         if(H>wh) H=wh;
-        hwnd=CreateWindowExA(0,"Nt4DevMgr","Geraetemanager",
+        hwnd=CreateWindowExA(0,"Nt4DevMgr",S(T_TITEL),
                 WS_OVERLAPPEDWINDOW|WS_VISIBLE,
                 wa.left+(ww-W)/2, wa.top+(wh-H)/2, W, H,
                 NULL,NULL,gInst,NULL);
@@ -2484,8 +2488,8 @@ LONG __stdcall CPlApplet(HWND hwndCPl, UINT msg, LPARAM lp1, LPARAM lp2)
             memset(ni,0,sizeof(NEWCPLINFOA));
             ni->dwSize=sizeof(NEWCPLINFOA);
             ni->hIcon=LoadIconA(gInst,MAKEINTRESOURCEA(ICO_APP));
-            scpy(ni->szName,"Geraetemanager");
-            scpy(ni->szInfo,"Zeigt die PCI-Geraete und ihre Treiber.");
+            scpy(ni->szName,S(T_TITEL));
+            scpy(ni->szInfo,TX("Zeigt die PCI-Geraete und ihre Treiber.", "Shows the PCI devices and their drivers."));
             return 0;
         }
 

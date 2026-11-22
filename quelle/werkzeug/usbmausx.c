@@ -93,7 +93,20 @@ static const char *vorgaben[N_TASTEN] = {
     "alt+rechts", "aus", "aus", "aus"
 };
 
-static const char *auswahl[] = {
+static const char *auswahl_en[] = {
+    "klick-links  (left button)",
+    "klick-rechts  (right button)",
+    "mitte  (middle button)",
+    "doppelklick  (double-click)",
+    "alt+links  (back)",
+    "alt+rechts  (forward)",
+    "strg+c  (copy)",
+    "strg+v  (paste)",
+    "strg+z  (undo)",
+    "f5  (refresh)",
+    "aus  (no effect)"
+};
+static const char *auswahl_de[] = {
     "klick-links  (Linke Taste)",
     "klick-rechts  (Rechte Taste)",
     "mitte  (Mittlere Taste)",
@@ -106,7 +119,8 @@ static const char *auswahl[] = {
     "f5  (Aktualisieren)",
     "aus  (keine Wirkung)"
 };
-#define N_AUSWAHL (sizeof(auswahl) / sizeof(auswahl[0]))
+#define auswahl (sprache_en() ? auswahl_en : auswahl_de)
+#define N_AUSWAHL (sizeof(auswahl_de) / sizeof(auswahl_de[0]))
 
 static void
 oeffnen (void)
@@ -191,14 +205,14 @@ status_zeile (void)
 {
     char z[160];
     if (geraet == INVALID_HANDLE_VALUE) {
-        lstrcpyA(z, "Der USB-Treiber ist nicht geladen.");
+        lstrcpyA(z, TX("Der USB-Treiber ist nicht geladen.", "The USB driver is not loaded."));
     } else if (!zustand_ok) {
-        lstrcpyA(z, "Der USB-Treiber kennt diese Anfrage nicht -- bitte neuere Fassung einrichten.");
+        lstrcpyA(z, TX("Der USB-Treiber kennt diese Anfrage nicht -- bitte neuere Fassung einrichten.", "The USB driver does not know this request -- please install a newer version."));
     } else if (zustand.Maeuse == 0) {
-        lstrcpyA(z, "Keine USB-Maus angesteckt.  Belegen geht trotzdem.");
+        lstrcpyA(z, TX("Keine USB-Maus angesteckt.  Belegen geht trotzdem.", "No USB mouse plugged in.  You can assign buttons anyway."));
     } else {
-        wsprintfA(z, "%lu %s, bis zu %lu Tasten.  Dr\xfc" "cken Sie eine Taste -- ihre Zeile leuchtet.",
-                  zustand.Maeuse, zustand.Maeuse == 1 ? "USB-Maus" : "USB-M\xe4use", zustand.Knoepfe);
+        wsprintfA(z, TX("%lu %s, bis zu %lu Tasten.  Dr\xfc" "cken Sie eine Taste -- ihre Zeile leuchtet.", "%lu %s, up to %lu buttons.  Press a button -- its row lights up."),
+                  zustand.Maeuse, zustand.Maeuse == 1 ? TX("USB-Maus", "USB mouse") : TX("USB-M\xe4use", "USB mice"), zustand.Knoepfe);
     }
     SetDlgItemTextA(seite, ID_STATUS, z);
 }
@@ -257,9 +271,9 @@ uebernehmen (void)
         if (lstrcmpiA(w[k], "klick-links") == 0) links = 1;
     }
     if (!links &&
-        MessageBoxA(seite, "Keine Taste ist dann mehr die linke Maustaste.\n\n"
+        MessageBoxA(seite, TX("Keine Taste ist dann mehr die linke Maustaste.\n\n"
                            "Ohne eine zweite Maus kommen Sie so nur noch mit der Tastatur "
-                           "weiter.  Trotzdem \xfc" "bernehmen?",
+                           "weiter.  Trotzdem \xfc" "bernehmen?", "Then no button is the left mouse button any more.\n\nWithout a second mouse you can only continue with the keyboard.  Apply anyway?"),
                     S(T_R_MAUSTASTEN), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
         return 0;
     }
@@ -270,9 +284,9 @@ uebernehmen (void)
         if (belegung_setzen(k + 1, w[k])) {
             lstrcpyA(gesetzt[k], w[k]);
         } else {
-            wsprintfA(meldung, "Taste %d: \"%s\" ist keine g\xfcltige Belegung.\n\n"
+            wsprintfA(meldung, TX("Taste %d: \"%s\" ist keine g\xfcltige Belegung.\n\n"
                                "M\xf6glich: klick-links, klick-rechts, mitte, doppelklick, aus, "
-                               "oder Tasten mit + verbunden, z. B. strg+umschalt+esc, alt+f4, f5.",
+                               "oder Tasten mit + verbunden, z. B. strg+umschalt+esc, alt+f4, f5.", "Button %d: \"%s\" is not a valid assignment.\n\nPossible: klick-links (left click), klick-rechts (right click), mitte (middle), doppelklick (double-click), aus (off), or keys joined with +, e.g. strg+umschalt+esc (ctrl+shift+esc), alt+f4, f5."),
                       k + 1, w[k]);
             MessageBoxA(seite, meldung, S(T_R_MAUSTASTEN), MB_OK | MB_ICONEXCLAMATION);
             SetFocus(GetDlgItem(seite, ID_WAHL + k));
@@ -287,12 +301,12 @@ einrichten (void)
 {
     int i, j;
 
-    kind("STATIC", "Maustasten der USB-Maus erkennen und belegen", SS_LEFT, 8, 6, 230, 10, -1);
+    kind("STATIC", TX("Maustasten der USB-Maus erkennen und belegen", "Detect and assign the buttons of the USB mouse"), SS_LEFT, 8, 6, 230, 10, -1);
     kind("STATIC", "", SS_LEFT, 8, 18, 230, 16, ID_STATUS);
     for (i = 0; i < N_TASTEN; i += 1) {
         char n[16];
         HWND c;
-        wsprintfA(n, "Taste %d", i + 1);
+        wsprintfA(n, TX("Taste %d", "Button %d"), i + 1);
         kind("STATIC", n, SS_LEFT, DX_NAME, DY_ZEILE0 + i * DY_ZEILE + 2, 34, 10, -1);
         kind("COMBOBOX", "", CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP,
              DX_WAHL, DY_ZEILE0 + i * DY_ZEILE, DW_WAHL, 110, ID_WAHL + i);
@@ -301,9 +315,9 @@ einrichten (void)
             SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)auswahl[j]);
         }
     }
-    kind("STATIC", "Eigene Tasten mit + verbinden, z. B. strg+umschalt+esc, alt+f4, f5.",
+    kind("STATIC", TX("Eigene Tasten mit + verbinden, z. B. strg+umschalt+esc, alt+f4, f5.", "Join your own keys with +, e.g. strg+umschalt+esc (ctrl+shift+esc), alt+f4, f5."),
          SS_LEFT, DX_WAHL, DY_ZEILE0 + N_TASTEN * DY_ZEILE + 2, DW_WAHL, 18, -1);
-    kind("BUTTON", "&Vorgabe", BS_PUSHBUTTON | WS_TABSTOP,
+    kind("BUTTON", TX("&Vorgabe", "&Default"), BS_PUSHBUTTON | WS_TABSTOP,
          DX_WAHL, DY_ZEILE0 + N_TASTEN * DY_ZEILE + 24, 60, 14, ID_VORGABE);
 
     oeffnen();

@@ -21,6 +21,7 @@
  */
 
 #include <windows.h>
+#include "sprache.h"
 #include <cpl.h>
 #include "../ober/ntusbioctl.h"
 
@@ -49,7 +50,20 @@ static const char *vorgaben[N_TASTEN] = {
 
 /*  Auswahl: Wert, zwei Leerzeichen, Erklaerung in Klammern.  Genommen
  *  wird der Teil vor dem ersten Leerzeichen.  */
-static const char *auswahl[] = {
+static const char *auswahl_en[] = {
+    "klick-links  (left button)",
+    "klick-rechts  (right button)",
+    "mitte  (middle button)",
+    "doppelklick  (double-click)",
+    "alt+links  (back)",
+    "alt+rechts  (forward)",
+    "strg+c  (copy)",
+    "strg+v  (paste)",
+    "strg+z  (undo)",
+    "f5  (refresh)",
+    "aus  (no effect)"
+};
+static const char *auswahl_de[] = {
     "klick-links  (Linke Taste)",
     "klick-rechts  (Rechte Taste)",
     "mitte  (Mittlere Taste)",
@@ -62,7 +76,8 @@ static const char *auswahl[] = {
     "f5  (Aktualisieren)",
     "aus  (keine Wirkung)"
 };
-#define N_AUSWAHL (sizeof(auswahl) / sizeof(auswahl[0]))
+#define auswahl (sprache_en() ? auswahl_en : auswahl_de)
+#define N_AUSWAHL (sizeof(auswahl_de) / sizeof(auswahl_de[0]))
 
 void *
 memset (void *z, int c, size_t n)
@@ -197,10 +212,10 @@ uebernehmen (void)
     }
 
     if (!links &&
-        MessageBoxA(fenster, "Keine Taste ist dann mehr die linke Maustaste.\n\n"
+        MessageBoxA(fenster, TX("Keine Taste ist dann mehr die linke Maustaste.\n\n"
                              "Ohne eine zweite Maus kommen Sie so nur noch mit der Tastatur "
-                             "weiter.  Trotzdem \xfc" "bernehmen?",
-                    "USB-Maus", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
+                             "weiter.  Trotzdem \xfc" "bernehmen?", "Then no button is the left mouse button any more.\n\nWithout a second mouse you can only continue with the keyboard.  Apply anyway?"),
+                    TX("USB-Maus", "USB mouse"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) {
         return;
     }
 
@@ -211,16 +226,16 @@ uebernehmen (void)
         if (belegung_setzen(k + 1, w[k])) {
             lstrcpyA(gesetzt[k], w[k]);
         } else {
-            wsprintfA(meldung, "Taste %d: \"%s\" ist keine g\xfcltige Belegung.\n\n"
+            wsprintfA(meldung, TX("Taste %d: \"%s\" ist keine g\xfcltige Belegung.\n\n"
                                "M\xf6glich: klick-links, klick-rechts, mitte, doppelklick, aus, "
-                               "oder Tasten mit + verbunden, z. B. strg+umschalt+esc, alt+f4, f5.",
+                               "oder Tasten mit + verbunden, z. B. strg+umschalt+esc, alt+f4, f5.", "Button %d: \"%s\" is not a valid assignment.\n\nPossible: klick-links (left click), klick-rechts (right click), mitte (middle), doppelklick (double-click), aus (off), or keys joined with +, e.g. strg+umschalt+esc (ctrl+shift+esc), alt+f4, f5."),
                       k + 1, w[k]);
-            MessageBoxA(fenster, meldung, "USB-Maus", MB_OK | MB_ICONEXCLAMATION);
+            MessageBoxA(fenster, meldung, TX("USB-Maus", "USB mouse"), MB_OK | MB_ICONEXCLAMATION);
             fehler = 1;
         }
     }
     if (!fehler) {
-        SetWindowTextA(GetDlgItem(fenster, ID_UEBER), "\xdc" "bernommen");
+        SetWindowTextA(GetDlgItem(fenster, ID_UEBER), TX("\xdc" "bernommen", "Applied"));
     }
 }
 
@@ -238,19 +253,19 @@ zeichne (HDC dc)
 
     SetBkMode(dc, TRANSPARENT);
     af = (HFONT)SelectObject(dc, fett);
-    TextOutA(dc, 14, 10, "Maustasten erkennen und belegen", 31);
+    TextOutA(dc, 14, 10, TX("Maustasten erkennen und belegen", "Detect and assign mouse buttons"), 31);
     SelectObject(dc, schrift);
 
     if (geraet == INVALID_HANDLE_VALUE) {
-        lstrcpyA(z, "Der USB-Treiber ist nicht geladen.");
+        lstrcpyA(z, TX("Der USB-Treiber ist nicht geladen.", "The USB driver is not loaded."));
     } else if (!zustand_ok) {
-        lstrcpyA(z, "Der USB-Treiber kennt diese Anfrage nicht -- bitte neuere Fassung einrichten.");
+        lstrcpyA(z, TX("Der USB-Treiber kennt diese Anfrage nicht -- bitte neuere Fassung einrichten.", "The USB driver does not know this request -- please install a newer version."));
     } else if (zustand.Maeuse == 0) {
-        lstrcpyA(z, "Keine USB-Maus angesteckt.  Belegen geht trotzdem.");
+        lstrcpyA(z, TX("Keine USB-Maus angesteckt.  Belegen geht trotzdem.", "No USB mouse plugged in.  You can assign buttons anyway."));
     } else {
-        wsprintfA(z, "%lu %s, bis zu %lu Tasten.  Dr\xfc" "cken Sie eine Taste -- "
-                     "ihre Zeile leuchtet.", zustand.Maeuse,
-                  zustand.Maeuse == 1 ? "USB-Maus" : "USB-M\xe4use", zustand.Knoepfe);
+        wsprintfA(z, TX("%lu %s, bis zu %lu Tasten.  Dr\xfc" "cken Sie eine Taste -- "
+                     "ihre Zeile leuchtet.", "%lu %s, up to %lu buttons.  Press a button -- its row lights up."), zustand.Maeuse,
+                  zustand.Maeuse == 1 ? TX("USB-Maus", "USB mouse") : TX("USB-M\xe4use", "USB mice"), zustand.Knoepfe);
     }
     SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
     TextOutA(dc, 14, 34, z, lstrlenA(z));
@@ -268,7 +283,7 @@ zeichne (HDC dc)
         SelectObject(dc, ab); SelectObject(dc, ap);
         DeleteObject(b); DeleteObject(p);
 
-        wsprintfA(z, "Taste %d", k + 1);
+        wsprintfA(z, TX("Taste %d", "Button %d"), k + 1);
         SetTextColor(dc, da ? GetSysColor(COLOR_WINDOWTEXT) : GetSysColor(COLOR_GRAYTEXT));
         TextOutA(dc, 42, y + 5, z, lstrlenA(z));
     }
@@ -309,12 +324,12 @@ proz (HWND w, UINT m, WPARAM wp, LPARAM lp)
             } else if (LOWORD(wp) == ID_VORGABE) {
                 int k;
                 for (k = 0; k < N_TASTEN; k += 1) wert_ins_feld(k, vorgaben[k]);
-                SetWindowTextA(GetDlgItem(w, ID_UEBER), "\xdc" "&bernehmen");
+                SetWindowTextA(GetDlgItem(w, ID_UEBER), TX("\xdc" "&bernehmen", "&Apply"));
             } else if (LOWORD(wp) == ID_ZU) {
                 DestroyWindow(w);
             } else if (LOWORD(wp) >= ID_WAHL && LOWORD(wp) < ID_WAHL + N_TASTEN &&
                        (HIWORD(wp) == CBN_SELCHANGE || HIWORD(wp) == CBN_EDITCHANGE)) {
-                SetWindowTextA(GetDlgItem(w, ID_UEBER), "\xdc" "&bernehmen");
+                SetWindowTextA(GetDlgItem(w, ID_UEBER), TX("\xdc" "&bernehmen", "&Apply"));
             }
             return 0;
 
@@ -362,7 +377,7 @@ zeigen (HWND eltern)
     RegisterClassA(&k);
 
     AdjustWindowRect(&r, stil, FALSE);
-    fenster = CreateWindowExA(0, "UsbMausCpl", "USB-Maus", stil, CW_USEDEFAULT, CW_USEDEFAULT,
+    fenster = CreateWindowExA(0, "UsbMausCpl", TX("USB-Maus", "USB mouse"), stil, CW_USEDEFAULT, CW_USEDEFAULT,
                               r.right - r.left, r.bottom - r.top, eltern, NULL, inst, NULL);
 
     for (i = 0; i < N_TASTEN; i += 1) {
@@ -372,14 +387,14 @@ zeigen (HWND eltern)
             SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)auswahl[j]);
         }
     }
-    kind("STATIC", "Eigene Tasten: mit + verbinden, z. B. strg+umschalt+esc, alt+f4, f5.",
+    kind("STATIC", TX("Eigene Tasten: mit + verbinden, z. B. strg+umschalt+esc, alt+f4, f5.", "Your own keys: join with +, e.g. strg+umschalt+esc (ctrl+shift+esc), alt+f4, f5."),
          SS_LEFT, 430, ZEILE0, 120, 90, -1);
 
     {
         int y = ZEILE0 + N_TASTEN * ZEILENH + 12;
-        kind("BUTTON", "\xdc" "&bernehmen", BS_DEFPUSHBUTTON | WS_TABSTOP, 120, y, 110, 26, ID_UEBER);
-        kind("BUTTON", "&Vorgabe",   BS_PUSHBUTTON | WS_TABSTOP, 240, y, 110, 26, ID_VORGABE);
-        kind("BUTTON", "&Schlie\xdf" "en", BS_PUSHBUTTON | WS_TABSTOP, 430, y, 110, 26, ID_ZU);
+        kind("BUTTON", TX("\xdc" "&bernehmen", "&Apply"), BS_DEFPUSHBUTTON | WS_TABSTOP, 120, y, 110, 26, ID_UEBER);
+        kind("BUTTON", TX("&Vorgabe", "&Default"),   BS_PUSHBUTTON | WS_TABSTOP, 240, y, 110, 26, ID_VORGABE);
+        kind("BUTTON", TX("&Schlie\xdf" "en", "&Close"), BS_PUSHBUTTON | WS_TABSTOP, 430, y, 110, 26, ID_ZU);
     }
 
     oeffnen();

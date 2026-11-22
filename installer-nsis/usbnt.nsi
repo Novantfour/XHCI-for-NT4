@@ -1,5 +1,8 @@
 ; usbnt.nsi -- NSIS-Installer fuer FreeBSD-USB unter Windows NT 4.0
 ;
+; Zweisprachig (Deutsch/English): Auswahl beim Start; die Wahl landet in
+; HKLM\SOFTWARE\UsbNt "Sprache" und gilt fuer alle Programme des Treibers.
+;
 ; Bauen:   sh installer-nsis/bau-nsis.sh  (Fassung aus FASSUNG, Vorgabe unten)
 ;
 ; Der Installer richtet NICHTS selbst in der Registry ein.  Er ruft
@@ -16,7 +19,7 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel admin
 
 !ifndef FASSUNG
-  !define FASSUNG "2026.11.22.74"
+  !define FASSUNG "2026.11.22.75"
 !endif
 !ifndef TREIBER                      ; Ordner mit usbnt/uhcint/ohcint/ehcint/xhcint.sys
   !define TREIBER "..\bin\${FASSUNG}"
@@ -25,11 +28,11 @@ RequestExecutionLevel admin
   !define PAKET "..\installer-mit-werkzeugen"
 !endif
 
-!define NAME      "FreeBSD-USB für NT 4.0"
+!define NAME      "FreeBSD-USB für NT 4.0"    ; Uninstall-Eintrag (sprachneutral genug)
 !define KURZ      "UsbNt"
 !define UNINST    "Software\Microsoft\Windows\CurrentVersion\Uninstall\${KURZ}"
 
-Name    "${NAME}"
+Name    "$(T_NAME)"
 OutFile "usbnt-setup-${FASSUNG}.exe"
 InstallDir "$PROGRAMFILES\FreeBSD-USB"
 InstallDirRegKey HKLM "${UNINST}" "InstallLocation"
@@ -43,6 +46,11 @@ VIAddVersionKey /LANG=1031 "FileDescription" "Installer FreeBSD-USB für NT 4.0"
 VIAddVersionKey /LANG=1031 "FileVersion"     "${FASSUNG}"
 VIAddVersionKey /LANG=1031 "ProductVersion"  "${FASSUNG}"
 VIAddVersionKey /LANG=1031 "LegalCopyright"  "BSD-Lizenz (FreeBSD-USB-Stapel)"
+VIAddVersionKey /LANG=1033 "ProductName"     "FreeBSD USB for NT 4.0"
+VIAddVersionKey /LANG=1033 "FileDescription" "Installer FreeBSD USB for NT 4.0"
+VIAddVersionKey /LANG=1033 "FileVersion"     "${FASSUNG}"
+VIAddVersionKey /LANG=1033 "ProductVersion"  "${FASSUNG}"
+VIAddVersionKey /LANG=1033 "LegalCopyright"  "BSD license (FreeBSD USB stack)"
 
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
@@ -56,15 +64,24 @@ VIAddVersionKey /LANG=1031 "LegalCopyright"  "BSD-Lizenz (FreeBSD-USB-Stapel)"
 !define MUI_UNICON "..\quelle\werkzeug\res\usbsetup.ico"
 !define MUI_ABORTWARNING
 
+; Sprachauswahl beim Start; die Wahl gilt auch fuer alle Programme des
+; Treibers (HKLM\SOFTWARE\UsbNt "Sprache", gelesen von sprache.h).
+!define MUI_LANGDLL_ALLLANGUAGES
+!define MUI_LANGDLL_REGISTRY_ROOT      HKLM
+!define MUI_LANGDLL_REGISTRY_KEY       "SOFTWARE\UsbNt"
+!define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
+!define MUI_LANGDLL_WINDOWTITLE        "FreeBSD-USB ${FASSUNG}"
+!define MUI_LANGDLL_INFO               "Sprache / Language:"
+
 !define MUI_WELCOMEPAGE_TITLE "FreeBSD-USB ${FASSUNG}"
-!define MUI_WELCOMEPAGE_TEXT "Dieser Assistent richtet den USB-Treiber für Windows NT 4.0 ein: UHCI, OHCI, EHCI und xHCI, dazu Tastatur, Maus, Massenspeicher, CD/DVD und Drucker.$\r$\n$\r$\nVorher wird geprüft, ob fremde Maus-, Tastatur- oder USB-Treiber eingerichtet sind, die sich mit diesem Treiber nicht vertragen.$\r$\n$\r$\nDanach ist ein Neustart nötig.$\r$\n$\r$\nGeht beim Start etwas schief: beim Booten LEERTASTE drücken und die letzte als funktionierend bekannte Konfiguration wählen."
+!define MUI_WELCOMEPAGE_TEXT "$(T_WILLKOMMEN)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 Page custom EinstellungenZeigen EinstellungenVerlassen
 Page custom FundeZeigen FundeVerlassen
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_TEXT "Der Treiber ist eingerichtet und wird beim nächsten Start geladen."
+!define MUI_FINISHPAGE_TEXT "$(T_FERTIG)"
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -72,6 +89,113 @@ Page custom FundeZeigen FundeVerlassen
 !insertmacro MUI_UNPAGE_FINISH
 
 !insertmacro MUI_LANGUAGE "German"
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_RESERVEFILE_LANGDLL
+
+; --------------------------------------------------------------------
+;  Texte (Deutsch / English)
+; --------------------------------------------------------------------
+LangString T_NAME ${LANG_GERMAN}  "FreeBSD-USB für NT 4.0"
+LangString T_NAME ${LANG_ENGLISH} "FreeBSD USB for NT 4.0"
+LangString T_WILLKOMMEN ${LANG_GERMAN}  "Dieser Assistent richtet den USB-Treiber für Windows NT 4.0 ein: UHCI, OHCI, EHCI und xHCI, dazu Tastatur, Maus, Massenspeicher, CD/DVD und Drucker.$\r$\n$\r$\nVorher wird geprüft, ob fremde Maus-, Tastatur- oder USB-Treiber eingerichtet sind, die sich mit diesem Treiber nicht vertragen.$\r$\n$\r$\nDanach ist ein Neustart nötig.$\r$\n$\r$\nGeht beim Start etwas schief: beim Booten LEERTASTE drücken und die letzte als funktionierend bekannte Konfiguration wählen."
+LangString T_WILLKOMMEN ${LANG_ENGLISH} "This wizard installs the USB driver for Windows NT 4.0: UHCI, OHCI, EHCI and xHCI, plus keyboard, mouse, mass storage, CD/DVD and printers.$\r$\n$\r$\nFirst it checks whether third-party mouse, keyboard or USB drivers are installed that do not get along with this driver.$\r$\n$\r$\nA restart is required afterwards.$\r$\n$\r$\nIf something goes wrong at startup: press the SPACEBAR while booting and choose the Last Known Good Configuration."
+LangString T_FERTIG ${LANG_GERMAN}  "Der Treiber ist eingerichtet und wird beim nächsten Start geladen."
+LangString T_FERTIG ${LANG_ENGLISH} "The driver is installed and will be loaded at the next start."
+
+LangString SEC_TREIBER ${LANG_GERMAN}  "USB-Treiber"
+LangString SEC_TREIBER ${LANG_ENGLISH} "USB driver"
+LangString SEC_PCI ${LANG_GERMAN}  "PCI-Scan und Gerätemanager"
+LangString SEC_PCI ${LANG_ENGLISH} "PCI scan and Device Manager"
+LangString SEC_WERKZEUGE ${LANG_GERMAN}  "Zusatzprogramme"
+LangString SEC_WERKZEUGE ${LANG_ENGLISH} "Additional programs"
+LangString D_TREIBER ${LANG_GERMAN}  "Der Treiber in allen fünf Fassungen (die gewählte wird eingerichtet), USBINST/USBSETUP, Reiter für Maus- und Sondertasten."
+LangString D_TREIBER ${LANG_ENGLISH} "The driver in all five variants (the chosen one is installed), USBINST/USBSETUP, tabs for mouse buttons and special keys."
+LangString D_PCI ${LANG_GERMAN}  "PCISCAN.SYS (Dienst PciScan, startet automatisch) und der Gerätemanager mit PCI-Namen. Ohne ihn zeigt der Gerätemanager keine PCI-Geräte."
+LangString D_PCI ${LANG_ENGLISH} "PCISCAN.SYS (PciScan service, starts automatically) and the Device Manager with PCI names. Without it the Device Manager shows no PCI devices."
+LangString D_WERKZEUGE ${LANG_GERMAN}  "USBTASTEN (USB-Laufwerk sicher entfernen, Medien- und Sondertasten), USBTEST, USBGERAET, USBDRUCK. Der Treiber braucht sie nicht."
+LangString D_WERKZEUGE ${LANG_ENGLISH} "USBTASTEN (safely remove USB drives, media and special keys), USBTEST, USBGERAET, USBDRUCK. The driver does not need them."
+
+LangString M_NUR_NT ${LANG_GERMAN}  "Dieser Treiber ist für Windows NT 4.0."
+LangString M_NUR_NT ${LANG_ENGLISH} "This driver is for Windows NT 4.0."
+LangString M_ADMIN ${LANG_GERMAN}  "Bitte als Administrator anmelden."
+LangString M_ADMIN ${LANG_ENGLISH} "Please log on as an administrator."
+LangString M_ABSCHALTEN ${LANG_GERMAN}  "Abschalten:"
+LangString M_ABSCHALTEN ${LANG_ENGLISH} "Disabling:"
+LangString M_USBINST_FEHLER ${LANG_GERMAN}  "USBINST meldet Fehler"
+LangString M_USBINST_FEHLER ${LANG_ENGLISH} "USBINST reports an error"
+LangString M_GESCHEITERT ${LANG_GERMAN}  "Das Einrichten ist gescheitert (USBINST: $R0).$\r$\nEinzelheiten stehen in der Liste oben.$\r$\nAn der Registry wurde nichts weiter verändert."
+LangString M_GESCHEITERT ${LANG_ENGLISH} "Installation failed (USBINST: $R0).$\r$\nDetails are in the list above.$\r$\nNothing else was changed in the registry."
+LangString M_AUS_FEHLER ${LANG_GERMAN}  "USBINST aus meldet einen Fehler ($0). Einzelheiten in der Liste."
+LangString M_AUS_FEHLER ${LANG_ENGLISH} "USBINST aus reports an error ($0). Details in the list."
+
+LangString L_EINRICHTEN ${LANG_GERMAN}  "USB einrichten (USBSETUP)"
+LangString L_EINRICHTEN ${LANG_ENGLISH} "USB Setup (USBSETUP)"
+LangString L_DEVMGR ${LANG_GERMAN}  "Gerätemanager"
+LangString L_DEVMGR ${LANG_ENGLISH} "Device Manager"
+LangString L_LIESMICH ${LANG_GERMAN}  "Liesmich"
+LangString L_LIESMICH ${LANG_ENGLISH} "Readme"
+LangString L_DEINST ${LANG_GERMAN}  "Deinstallieren"
+LangString L_DEINST ${LANG_ENGLISH} "Uninstall"
+LangString F_LIESMICH ${LANG_GERMAN}  "LIESMICH.TXT"
+LangString F_LIESMICH ${LANG_ENGLISH} "README.TXT"
+
+LangString E_TITEL ${LANG_GERMAN}  "Einstellungen"
+LangString E_TITEL ${LANG_ENGLISH} "Settings"
+LangString E_UNTER ${LANG_GERMAN}  "Welche Controller, Diagnose und Maustasten"
+LangString E_UNTER ${LANG_ENGLISH} "Which controllers, diagnostics and mouse buttons"
+LangString E_TREIBER ${LANG_GERMAN}  "Treiber"
+LangString E_TREIBER ${LANG_ENGLISH} "Driver"
+LangString E_ART0 ${LANG_GERMAN}  "USBNT -- alle Controller (empfohlen)"
+LangString E_ART0 ${LANG_ENGLISH} "USBNT -- all controllers (recommended)"
+LangString E_ART1 ${LANG_GERMAN}  "UHCINT -- nur UHCI (USB 1.1, Intel/VIA)"
+LangString E_ART1 ${LANG_ENGLISH} "UHCINT -- UHCI only (USB 1.1, Intel/VIA)"
+LangString E_ART2 ${LANG_GERMAN}  "OHCINT -- nur OHCI (USB 1.1, AMD/SiS/ALi/NEC)"
+LangString E_ART2 ${LANG_ENGLISH} "OHCINT -- OHCI only (USB 1.1, AMD/SiS/ALi/NEC)"
+LangString E_ART3 ${LANG_GERMAN}  "EHCINT -- nur EHCI (USB 2.0)"
+LangString E_ART3 ${LANG_ENGLISH} "EHCINT -- EHCI only (USB 2.0)"
+LangString E_ART4 ${LANG_GERMAN}  "XHCINT -- nur xHCI (USB 3.x)"
+LangString E_ART4 ${LANG_ENGLISH} "XHCINT -- xHCI only (USB 3.x)"
+LangString E_DIAGNOSE ${LANG_GERMAN}  "Diagnoseausgabe:"
+LangString E_DIAGNOSE ${LANG_ENGLISH} "Diagnostic output:"
+LangString E_SER0 ${LANG_GERMAN}  "Aus (Vorgabe)"
+LangString E_SER0 ${LANG_ENGLISH} "Off (default)"
+LangString E_SER1 ${LANG_GERMAN}  "COM1 (nur zur Fehlersuche)"
+LangString E_SER1 ${LANG_ENGLISH} "COM1 (for troubleshooting only)"
+LangString E_SER2 ${LANG_GERMAN}  "COM2 (nur zur Fehlersuche)"
+LangString E_SER2 ${LANG_ENGLISH} "COM2 (for troubleshooting only)"
+LangString E_TASTE4 ${LANG_GERMAN}  "Maustaste 4:"
+LangString E_TASTE4 ${LANG_ENGLISH} "Mouse button 4:"
+LangString E_TASTE5 ${LANG_GERMAN}  "Maustaste 5:"
+LangString E_TASTE5 ${LANG_ENGLISH} "Mouse button 5:"
+LangString E_VBOX ${LANG_GERMAN}  "VirtualBox mit USB 3.0 (xHCI-Schrittmodus aus)"
+LangString E_VBOX ${LANG_ENGLISH} "VirtualBox with USB 3.0 (xHCI step mode off)"
+LangString K_ZURUECK ${LANG_GERMAN}  "Zurück (Alt+Links)"
+LangString K_ZURUECK ${LANG_ENGLISH} "Back (Alt+Left)"
+LangString K_VOR ${LANG_GERMAN}  "Vorwärts (Alt+Rechts)"
+LangString K_VOR ${LANG_ENGLISH} "Forward (Alt+Right)"
+LangString K_MITTE ${LANG_GERMAN}  "Mittlere Maustaste"
+LangString K_MITTE ${LANG_ENGLISH} "Middle button"
+LangString K_DOPPEL ${LANG_GERMAN}  "Doppelklick"
+LangString K_DOPPEL ${LANG_ENGLISH} "Double-click"
+LangString K_KOPIE ${LANG_GERMAN}  "Kopieren (Strg+C)"
+LangString K_KOPIE ${LANG_ENGLISH} "Copy (Ctrl+C)"
+LangString K_EINF ${LANG_GERMAN}  "Einfügen (Strg+V)"
+LangString K_EINF ${LANG_ENGLISH} "Paste (Ctrl+V)"
+LangString K_AUS ${LANG_GERMAN}  "Aus"
+LangString K_AUS ${LANG_ENGLISH} "Off"
+
+LangString F_TITEL ${LANG_GERMAN}  "Unverträgliche Treiber"
+LangString F_TITEL ${LANG_ENGLISH} "Conflicting drivers"
+LangString F_UNTER ${LANG_GERMAN}  "Angehakte Einträge werden abgeschaltet; der alte Zustand wird gesichert"
+LangString F_UNTER ${LANG_ENGLISH} "Checked entries are disabled; their previous state is saved"
+LangString F_TEXT ${LANG_GERMAN}  "Diese Treiber und Programme vertragen sich nicht mit dem USB-Treiber. Beim Deinstallieren wird alles Abgeschaltete wiederhergestellt. PS/2 nur abschalten, wenn weder PS/2-Tastatur noch PS/2-Maus gebraucht wird."
+LangString F_TEXT ${LANG_ENGLISH} "These drivers and programs do not get along with the USB driver. Uninstalling restores everything that was disabled. Only disable PS/2 if neither a PS/2 keyboard nor a PS/2 mouse is needed."
+LangString F_MAUS ${LANG_GERMAN}  "Maustreiber"
+LangString F_MAUS ${LANG_ENGLISH} "Mouse driver"
+LangString F_AUTOSTART ${LANG_GERMAN}  "Autostart"
+LangString F_AUTOSTART ${LANG_ENGLISH} "Startup"
+LangString F_USB ${LANG_GERMAN}  "USB-Treiber"
+LangString F_USB ${LANG_ENGLISH} "USB driver"
 
 ; --------------------------------------------------------------------
 ;  Auswahl aus der Einstellungsseite
@@ -98,7 +222,7 @@ Var FundAnzahl
 ; --------------------------------------------------------------------
 ;  Abschnitte
 ; --------------------------------------------------------------------
-Section "USB-Treiber" SecTreiber
+Section "$(SEC_TREIBER)" SecTreiber
   SectionIn RO
   SetOutPath "$INSTDIR"
   File "/oname=USBNT.SYS"  "${TREIBER}\usbnt.sys"
@@ -110,6 +234,7 @@ Section "USB-Treiber" SecTreiber
   File "${PAKET}\USBSETUP.EXE"
   File "${PAKET}\USBNT.INF"
   File "${PAKET}\LIESMICH.TXT"
+  File "${PAKET}\README.TXT"
   File "${PAKET}\USBMAUS.CPL"
   File "${PAKET}\USBMAUSX.DLL"
   File "${PAKET}\USBTASTX.DLL"
@@ -119,7 +244,7 @@ SectionEnd
 ; die Datei neben USBINST, richtet "usbinst ein" den Dienst PciScan ein
 ; (Start automatisch, seit 2026.11.18).  Ohne diesen Bestandteil zeigt der
 ; Geraetemanager nur die USB-Geraete.
-Section "PCI-Scan und Gerätemanager" SecPciScan
+Section "$(SEC_PCI)" SecPciScan
   SetOutPath "$INSTDIR"
   File "/oname=PCISCAN.SYS" "${TREIBER}\pciscan.sys"
   File "${PAKET}\DEVMGR.EXE"
@@ -129,7 +254,7 @@ Section "PCI-Scan und Gerätemanager" SecPciScan
   File "${PAKET}\CACERT.PEM"
 SectionEnd
 
-Section "Zusatzprogramme" SecWerkzeuge
+Section "$(SEC_WERKZEUGE)" SecWerkzeuge
   SetOutPath "$INSTDIR"
   File "${PAKET}\USBTASTEN.EXE"
   File "${PAKET}\USBTEST.EXE"
@@ -142,13 +267,20 @@ SectionEnd
 Section "-Einrichten"
   SetOutPath "$INSTDIR"
 
+  ; 0. Sprache fuer alle Programme des Treibers (sprache.h)
+  ${If} $LANGUAGE == ${LANG_ENGLISH}
+    WriteRegStr HKLM "SOFTWARE\UsbNt" "Sprache" "en"
+  ${Else}
+    WriteRegStr HKLM "SOFTWARE\UsbNt" "Sprache" "de"
+  ${EndIf}
+
   ; 1. Angehakte Funde abschalten (alter Zustand wird von usbinst gesichert)
   StrCpy $R9 0
   ${While} $R9 < $FundAnzahl
     ReadINIStr $R0 "$PLUGINSDIR\funde.ini" "f$R9" "kenn"
     ReadINIStr $R1 "$PLUGINSDIR\funde.ini" "f$R9" "an"
     ${If} $R1 == "1"
-      DetailPrint "Abschalten: $R0"
+      DetailPrint "$(M_ABSCHALTEN) $R0"
       nsExec::ExecToLog '"$INSTDIR\USBINST.EXE" abschalten $R0'
       Pop $R2
     ${EndIf}
@@ -160,8 +292,8 @@ Section "-Einrichten"
   nsExec::ExecToLog '"$INSTDIR\USBINST.EXE" ein $Art -seriell $Seriell'
   Pop $R0
   ${If} $R0 != "0"
-    DetailPrint "USBINST meldet Fehler ($R0)."
-    MessageBox MB_ICONSTOP|MB_OK "Das Einrichten ist gescheitert (USBINST: $R0).$\r$\nEinzelheiten stehen in der Liste oben.$\r$\nAn der Registry wurde nichts weiter verändert."
+    DetailPrint "$(M_USBINST_FEHLER) ($R0)."
+    MessageBox MB_ICONSTOP|MB_OK "$(M_GESCHEITERT)"
     Abort
   ${EndIf}
 
@@ -190,34 +322,45 @@ Section "-Einrichten"
   WriteRegDWORD HKLM "${UNINST}" "NoRepair" 1
 
   CreateDirectory "$SMPROGRAMS\FreeBSD-USB"
-  CreateShortCut  "$SMPROGRAMS\FreeBSD-USB\USB einrichten (USBSETUP).lnk" "$INSTDIR\USBSETUP.EXE"
+  CreateShortCut  "$SMPROGRAMS\FreeBSD-USB\$(L_EINRICHTEN).lnk" "$INSTDIR\USBSETUP.EXE"
   ${If} ${FileExists} "$INSTDIR\DEVMGR.EXE"
-    CreateShortCut "$SMPROGRAMS\FreeBSD-USB\Gerätemanager.lnk" "$INSTDIR\DEVMGR.EXE"
+    CreateShortCut "$SMPROGRAMS\FreeBSD-USB\$(L_DEVMGR).lnk" "$INSTDIR\DEVMGR.EXE"
   ${EndIf}
-  CreateShortCut  "$SMPROGRAMS\FreeBSD-USB\Liesmich.lnk" "$INSTDIR\LIESMICH.TXT"
-  CreateShortCut  "$SMPROGRAMS\FreeBSD-USB\Deinstallieren.lnk" "$INSTDIR\Deinstallieren.exe"
+  CreateShortCut  "$SMPROGRAMS\FreeBSD-USB\$(L_LIESMICH).lnk" "$INSTDIR\$(F_LIESMICH)"
+  CreateShortCut  "$SMPROGRAMS\FreeBSD-USB\$(L_DEINST).lnk" "$INSTDIR\Deinstallieren.exe"
 
   SetRebootFlag true
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecTreiber}   "Der Treiber in allen fünf Fassungen (die gewählte wird eingerichtet), USBINST/USBSETUP, Reiter für Maus- und Sondertasten."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecPciScan}   "PCISCAN.SYS (Dienst PciScan, startet automatisch) und der Gerätemanager mit PCI-Namen. Ohne ihn zeigt der Gerätemanager keine PCI-Geräte."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecWerkzeuge} "USBTASTEN (Medien- und Sondertasten), USBTEST, USBGERAET, USBDRUCK. Der Treiber braucht sie nicht."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecTreiber}   "$(D_TREIBER)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecPciScan}   "$(D_PCI)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecWerkzeuge} "$(D_WERKZEUGE)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; --------------------------------------------------------------------
 ;  Start: nur Windows NT, nur Administratoren
 ; --------------------------------------------------------------------
 Function .onInit
+  ; Sprache waehlen (Vorgabe: zuletzt gewaehlte, sonst die des Systems)
+  !insertmacro MUI_LANGDLL_DISPLAY
+  ; Programme, die der Installer selbst startet (usbinst pruefen/ein),
+  ; sprechen dieselbe Sprache -- die Registrierung ist da noch nicht
+  ; beschrieben.  sprache.h liest USBNT_SPRACHE zuerst.
+  ${If} $LANGUAGE == ${LANG_ENGLISH}
+    System::Call 'kernel32::SetEnvironmentVariableA(t "USBNT_SPRACHE", t "en")'
+  ${Else}
+    System::Call 'kernel32::SetEnvironmentVariableA(t "USBNT_SPRACHE", t "de")'
+  ${EndIf}
+
   ${IfNot} ${IsNT}
-    MessageBox MB_ICONSTOP|MB_OK "Dieser Treiber ist für Windows NT 4.0."
+    MessageBox MB_ICONSTOP|MB_OK "$(M_NUR_NT)"
     Abort
   ${EndIf}
   UserInfo::GetAccountType
   Pop $0
   ${If} $0 != "Admin"
-    MessageBox MB_ICONSTOP|MB_OK "Bitte als Administrator anmelden."
+    MessageBox MB_ICONSTOP|MB_OK "$(M_ADMIN)"
     Abort
   ${EndIf}
 
@@ -253,29 +396,29 @@ FunctionEnd
 ;  Seite "Einstellungen": Controllerart, Bericht, Maustasten, VirtualBox
 ; --------------------------------------------------------------------
 !macro TASTEN_LISTE hwnd
-  ${NSD_CB_AddString} ${hwnd} "Zurück (Alt+Links)"
-  ${NSD_CB_AddString} ${hwnd} "Vorwärts (Alt+Rechts)"
-  ${NSD_CB_AddString} ${hwnd} "Mittlere Maustaste"
-  ${NSD_CB_AddString} ${hwnd} "Doppelklick"
-  ${NSD_CB_AddString} ${hwnd} "Kopieren (Strg+C)"
-  ${NSD_CB_AddString} ${hwnd} "Einfügen (Strg+V)"
-  ${NSD_CB_AddString} ${hwnd} "Aus"
+  ${NSD_CB_AddString} ${hwnd} "$(K_ZURUECK)"
+  ${NSD_CB_AddString} ${hwnd} "$(K_VOR)"
+  ${NSD_CB_AddString} ${hwnd} "$(K_MITTE)"
+  ${NSD_CB_AddString} ${hwnd} "$(K_DOPPEL)"
+  ${NSD_CB_AddString} ${hwnd} "$(K_KOPIE)"
+  ${NSD_CB_AddString} ${hwnd} "$(K_EINF)"
+  ${NSD_CB_AddString} ${hwnd} "$(K_AUS)"
 !macroend
 
 Function TasteWert            ; Eingang: Anzeigetext auf dem Stapel, Ausgang: Wert
   Exch $0
   ${Select} $0
-    ${Case} "Zurück (Alt+Links)"
+    ${Case} "$(K_ZURUECK)"
       StrCpy $0 "alt+links"
-    ${Case} "Vorwärts (Alt+Rechts)"
+    ${Case} "$(K_VOR)"
       StrCpy $0 "alt+rechts"
-    ${Case} "Mittlere Maustaste"
+    ${Case} "$(K_MITTE)"
       StrCpy $0 "mitte"
-    ${Case} "Doppelklick"
+    ${Case} "$(K_DOPPEL)"
       StrCpy $0 "doppelklick"
-    ${Case} "Kopieren (Strg+C)"
+    ${Case} "$(K_KOPIE)"
       StrCpy $0 "strg+c"
-    ${Case} "Einfügen (Strg+V)"
+    ${Case} "$(K_EINF)"
       StrCpy $0 "strg+v"
     ${Default}
       StrCpy $0 "aus"
@@ -284,22 +427,22 @@ Function TasteWert            ; Eingang: Anzeigetext auf dem Stapel, Ausgang: We
 FunctionEnd
 
 Function EinstellungenZeigen
-  !insertmacro MUI_HEADER_TEXT "Einstellungen" "Welche Controller, Diagnose und Maustasten"
+  !insertmacro MUI_HEADER_TEXT "$(E_TITEL)" "$(E_UNTER)"
   nsDialogs::Create 1018
   Pop $0
 
-  ${NSD_CreateGroupBox} 0 0 100% 72u "Treiber"
+  ${NSD_CreateGroupBox} 0 0 100% 72u "$(E_TREIBER)"
   Pop $0
-  ${NSD_CreateRadioButton} 8u 10u 95% 11u "USBNT -- alle Controller (empfohlen)"
+  ${NSD_CreateRadioButton} 8u 10u 95% 11u "$(E_ART0)"
   Pop $hArt0
   ${NSD_AddStyle} $hArt0 ${WS_GROUP}
-  ${NSD_CreateRadioButton} 8u 22u 95% 11u "UHCINT -- nur UHCI (USB 1.1, Intel/VIA)"
+  ${NSD_CreateRadioButton} 8u 22u 95% 11u "$(E_ART1)"
   Pop $hArt1
-  ${NSD_CreateRadioButton} 8u 34u 95% 11u "OHCINT -- nur OHCI (USB 1.1, AMD/SiS/ALi/NEC)"
+  ${NSD_CreateRadioButton} 8u 34u 95% 11u "$(E_ART2)"
   Pop $hArt2
-  ${NSD_CreateRadioButton} 8u 46u 95% 11u "EHCINT -- nur EHCI (USB 2.0)"
+  ${NSD_CreateRadioButton} 8u 46u 95% 11u "$(E_ART3)"
   Pop $hArt3
-  ${NSD_CreateRadioButton} 8u 58u 95% 11u "XHCINT -- nur xHCI (USB 3.x)"
+  ${NSD_CreateRadioButton} 8u 58u 95% 11u "$(E_ART4)"
   Pop $hArt4
   ${Select} $Art
     ${Case} "uhci"
@@ -314,30 +457,30 @@ Function EinstellungenZeigen
       ${NSD_Check} $hArt0
   ${EndSelect}
 
-  ${NSD_CreateLabel} 0 80u 40% 10u "Diagnoseausgabe:"
+  ${NSD_CreateLabel} 0 80u 40% 10u "$(E_DIAGNOSE)"
   Pop $0
   ${NSD_CreateDropList} 42% 78u 58% 60u ""
   Pop $hSeriell
-  ${NSD_CB_AddString} $hSeriell "Aus (Vorgabe)"
-  ${NSD_CB_AddString} $hSeriell "COM1 (nur zur Fehlersuche)"
-  ${NSD_CB_AddString} $hSeriell "COM2 (nur zur Fehlersuche)"
+  ${NSD_CB_AddString} $hSeriell "$(E_SER0)"
+  ${NSD_CB_AddString} $hSeriell "$(E_SER1)"
+  ${NSD_CB_AddString} $hSeriell "$(E_SER2)"
   SendMessage $hSeriell ${CB_SETCURSEL} $Seriell 0
 
-  ${NSD_CreateLabel} 0 95u 40% 10u "Maustaste 4:"
+  ${NSD_CreateLabel} 0 95u 40% 10u "$(E_TASTE4)"
   Pop $0
   ${NSD_CreateDropList} 42% 93u 58% 80u ""
   Pop $hTaste4
   !insertmacro TASTEN_LISTE $hTaste4
-  ${NSD_CB_SelectString} $hTaste4 "Zurück (Alt+Links)"
+  ${NSD_CB_SelectString} $hTaste4 "$(K_ZURUECK)"
 
-  ${NSD_CreateLabel} 0 110u 40% 10u "Maustaste 5:"
+  ${NSD_CreateLabel} 0 110u 40% 10u "$(E_TASTE5)"
   Pop $0
   ${NSD_CreateDropList} 42% 108u 58% 80u ""
   Pop $hTaste5
   !insertmacro TASTEN_LISTE $hTaste5
-  ${NSD_CB_SelectString} $hTaste5 "Vorwärts (Alt+Rechts)"
+  ${NSD_CB_SelectString} $hTaste5 "$(K_VOR)"
 
-  ${NSD_CreateCheckBox} 0 124u 100% 11u "VirtualBox mit USB 3.0 (xHCI-Schrittmodus aus)"
+  ${NSD_CreateCheckBox} 0 124u 100% 11u "$(E_VBOX)"
   Pop $hVBox
   ${If} $VBox == "1"
     ${NSD_Check} $hVBox
@@ -436,11 +579,11 @@ Function FundeZeigen
     Abort                              ; nichts gefunden: Seite ueberspringen
   ${EndIf}
 
-  !insertmacro MUI_HEADER_TEXT "Unverträgliche Treiber" "Angehakte Einträge werden abgeschaltet; der alte Zustand wird gesichert"
+  !insertmacro MUI_HEADER_TEXT "$(F_TITEL)" "$(F_UNTER)"
   nsDialogs::Create 1018
   Pop $0
 
-  ${NSD_CreateLabel} 0 0 100% 28u "Diese Treiber und Programme vertragen sich nicht mit dem USB-Treiber. Beim Deinstallieren wird alles Abgeschaltete wiederhergestellt. PS/2 nur abschalten, wenn weder PS/2-Tastatur noch PS/2-Maus gebraucht wird."
+  ${NSD_CreateLabel} 0 0 100% 28u "$(F_TEXT)"
   Pop $0
 
   StrCpy $R9 0
@@ -451,11 +594,11 @@ Function FundeZeigen
     ReadINIStr $3 "$PLUGINSDIR\funde.ini" "f$R9" "an"
     ${Select} $1
       ${Case} "maus"
-        StrCpy $1 "Maustreiber"
+        StrCpy $1 "$(F_MAUS)"
       ${Case} "autostart"
-        StrCpy $1 "Autostart"
+        StrCpy $1 "$(F_AUTOSTART)"
       ${Case} "usb"
-        StrCpy $1 "USB-Treiber"
+        StrCpy $1 "$(F_USB)"
       ${Case} "ps2"
         StrCpy $1 "PS/2"
     ${EndSelect}
@@ -491,10 +634,11 @@ FunctionEnd
 ;  Werkzeuge, Tasten, und mit "wieder" auch das Abgeschaltete).
 ; --------------------------------------------------------------------
 Function un.onInit
+  !insertmacro MUI_UNGETLANGUAGE
   UserInfo::GetAccountType
   Pop $0
   ${If} $0 != "Admin"
-    MessageBox MB_ICONSTOP|MB_OK "Bitte als Administrator anmelden."
+    MessageBox MB_ICONSTOP|MB_OK "$(M_ADMIN)"
     Abort
   ${EndIf}
 FunctionEnd
@@ -504,7 +648,7 @@ Section "Uninstall"
     nsExec::ExecToLog '"$INSTDIR\USBINST.EXE" aus'
     Pop $0
     ${If} $0 != "0"
-      MessageBox MB_ICONEXCLAMATION|MB_OK "USBINST aus meldet einen Fehler ($0). Einzelheiten in der Liste."
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(M_AUS_FEHLER)"
     ${EndIf}
   ${EndIf}
 
@@ -514,6 +658,7 @@ Section "Uninstall"
   Delete "$INSTDIR\*.CPL"
   Delete "$INSTDIR\USBNT.INF"
   Delete "$INSTDIR\LIESMICH.TXT"
+  Delete "$INSTDIR\README.TXT"
   Delete "$INSTDIR\PCI.IDS"
   Delete "$INSTDIR\CACERT.PEM"
   Delete "$INSTDIR\PCISCAN.SYS"
@@ -521,5 +666,8 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\FreeBSD-USB\*.lnk"
   RMDir  "$SMPROGRAMS\FreeBSD-USB"
   DeleteRegKey HKLM "${UNINST}"
+  DeleteRegValue HKLM "SOFTWARE\UsbNt" "Sprache"
+  DeleteRegValue HKLM "SOFTWARE\UsbNt" "Installer Language"
+  DeleteRegKey /ifempty HKLM "SOFTWARE\UsbNt"
   SetRebootFlag true
 SectionEnd

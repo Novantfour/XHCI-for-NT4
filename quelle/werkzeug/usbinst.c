@@ -46,6 +46,7 @@
  */
 
 #include <windows.h>
+#include "sprache.h"
 #include "ntbasis.h"
 #include "../ober/ntusbioctl.h"
 
@@ -75,21 +76,21 @@ fehlertext (const char *was, DWORD e)
     const char *t = "";
 
     switch (e) {
-        case 2:    t = "Datei nicht gefunden"; break;
-        case 5:    t = "Zugriff verweigert -- als Administrator angemeldet?  "
+        case 2:    t = TX("Datei nicht gefunden", "file not found"); break;
+        case 5:    t = TX("Zugriff verweigert -- als Administrator angemeldet?  "
                        "Sonst: Datei schreibgeschuetzt (attrib -r) oder "
-                       "von einem Programm geoeffnet"; break;
-        case 32:   t = "Datei in Benutzung"; break;
-        case 193:  t = "kein gueltiges Treiberabbild"; break;
-        case 1056: t = "laeuft bereits"; break;
-        case 1058: t = "Dienst abgeschaltet"; break;
-        case 1060: t = "Dienst nicht eingerichtet"; break;
-        case 1073: t = "Dienst gibt es schon"; break;
-        case 1275: t = "Treiber wurde nicht geladen"; break;
+                       "von einem Programm geoeffnet", "access denied -- logged on as administrator?  Otherwise: file is read-only (attrib -r) or opened by a program"); break;
+        case 32:   t = TX("Datei in Benutzung", "file in use"); break;
+        case 193:  t = TX("kein gueltiges Treiberabbild", "not a valid driver image"); break;
+        case 1056: t = TX("laeuft bereits", "already running"); break;
+        case 1058: t = TX("Dienst abgeschaltet", "service disabled"); break;
+        case 1060: t = TX("Dienst nicht eingerichtet", "service not installed"); break;
+        case 1073: t = TX("Dienst gibt es schon", "service already exists"); break;
+        case 1275: t = TX("Treiber wurde nicht geladen", "driver was not loaded"); break;
         default:   break;
     }
 
-    printf("  %s: Fehler %lu %s\n", was, e, t);
+    printf(TX("  %s: Fehler %lu %s\n", "  %s: error %lu %s\n"), was, e, t);
 }
 
 /*  Schreibschutz aufheben.
@@ -246,8 +247,8 @@ zurueckschreiben (const char *klasse, const char *name)
     }
 
     wert_loeschen(SICHERUNG, merk);
-    printf("  %s\\%s zurueck auf %s\n", klasse, name,
-           (alt == 0xFFFFFFFFul) ? "(nicht gesetzt)" : "den alten Wert");
+    printf(TX("  %s\\%s zurueck auf %s\n", "  %s\\%s restored to %s\n"), klasse, name,
+           (alt == 0xFFFFFFFFul) ? TX("(nicht gesetzt)", "(not set)") : TX("den alten Wert", "the old value"));
 }
 
 
@@ -342,7 +343,7 @@ dienst_entfernen (const char *name, int leise)
             fehlertext("DeleteService", GetLastError());
         }
     } else if (!leise) {
-        printf("  Dienst %s entfernt\n", name);
+        printf(TX("  Dienst %s entfernt\n", "  service %s removed\n"), name);
     }
 
     CloseServiceHandle(s);
@@ -363,7 +364,7 @@ datei_kopieren (const char *name)
     dran(ziel, ".sys");
 
     if (GetFileAttributesA(quelle) == 0xFFFFFFFFul) {
-        printf("  %s fehlt -- es muss neben usbinst.exe liegen.\n", quelle);
+        printf(TX("  %s fehlt -- es muss neben usbinst.exe liegen.\n", "  %s is missing -- it must be next to usbinst.exe.\n"), quelle);
         return 0;
     }
 
@@ -383,8 +384,8 @@ datei_kopieren (const char *name)
         if (kopieren(quelle, neu) &&
             MoveFileExA(neu, ziel, MOVEFILE_REPLACE_EXISTING |
                                    MOVEFILE_DELAY_UNTIL_REBOOT)) {
-            printf("  %s ist geladen -- die neue Fassung wird beim\n"
-                   "  naechsten Start eingesetzt.\n", ziel);
+            printf(TX("  %s ist geladen -- die neue Fassung wird beim\n"
+                   "  naechsten Start eingesetzt.\n", "  %s is loaded -- the new version will be put in place\n  at the next start.\n"), ziel);
             return 1;
         }
     }
@@ -438,8 +439,8 @@ dienst_einrichten (int art, DWORD start)
             /*  Nach "aus" ohne Neustart: der Treiber ist noch geladen, der
              *  Dienst bis zum Neustart nur zum Loeschen vorgemerkt.  */
 
-            printf("  Der Dienst wurde mit \"aus\" entfernt und ist bis zum Neustart\n"
-                   "  nur zum Loeschen vorgemerkt.  Erst neu starten, dann einrichten.\n");
+            printf(TX("  Der Dienst wurde mit \"aus\" entfernt und ist bis zum Neustart\n"
+                   "  nur zum Loeschen vorgemerkt.  Erst neu starten, dann einrichten.\n", "  The service was removed with \"aus\" and is only marked for\n  deletion until the next restart.  Restart first, then install.\n"));
         } else {
             fehlertext("CreateService", GetLastError());
         }
@@ -469,10 +470,10 @@ pruefe_umfeld (DWORD seriell)
 
     if (seriell != 0 && dienst_zustand("Sermouse", &start, &laeuft) &&
         start != SERVICE_DISABLED) {
-        printf("\n  ACHTUNG: eine serielle Maus (Sermouse) ist eingerichtet.\n"
+        printf(TX("\n  ACHTUNG: eine serielle Maus (Sermouse) ist eingerichtet.\n"
                "  Der Bericht auf COM%lu stellt den Anschluss auf 115200 Baud;\n"
                "  haengt die Maus dort, ist sie nach dem Start tot.\n"
-               "  Abhilfe: -seriell 0 (aus) oder den anderen Anschluss waehlen.\n",
+               "  Abhilfe: -seriell 0 (aus) oder den anderen Anschluss waehlen.\n", "\n  WARNING: a serial mouse (Sermouse) is installed.\n  The log on COM%lu sets the port to 115200 baud;\n  if the mouse is on that port, it will be dead after the start.\n  Remedy: -seriell 0 (off) or choose the other port.\n"),
                seriell);
     }
 
@@ -480,18 +481,18 @@ pruefe_umfeld (DWORD seriell)
         if (dienst_zustand(fremde[k], &start, &laeuft) &&
             start != SERVICE_DISABLED) {
             if (!gewarnt) {
-                printf("\n  ACHTUNG: ein anderer USB-Stapel ist eingerichtet:\n");
+                printf(TX("\n  ACHTUNG: ein anderer USB-Stapel ist eingerichtet:\n", "\n  WARNING: another USB stack is installed:\n"));
                 gewarnt = 1;
             }
             printf("    %-10s Start %lu%s\n", fremde[k], start,
-                   laeuft ? ", laeuft" : "");
+                   laeuft ? TX(", laeuft", ", running") : "");
         }
     }
 
     if (gewarnt) {
-        printf("  Zwei Stapel an denselben Bausteinen vertragen sich nicht.\n"
+        printf(TX("  Zwei Stapel an denselben Bausteinen vertragen sich nicht.\n"
                "  Den anderen vorher abschalten (Systemsteuerung, Geraete:\n"
-               "  Start 'Deaktiviert').\n");
+               "  Start 'Deaktiviert').\n", "  Two stacks on the same controllers do not get along.\n  Disable the other one first (Control Panel, Devices:\n  Startup 'Disabled').\n"));
     }
 }
 
@@ -600,9 +601,9 @@ run_pruefen (HKEY wurzel, const char *kurz)
         if (eines_von(wert, run_muster) || eines_von(name, run_muster)) {
             char kenn[160], text[400];
             wsprintfA(kenn, "run:%s:%s", kurz, name);
-            wsprintfA(text, "Autostart \"%s\": %s", name, wert);
+            wsprintfA(text, TX("Autostart \"%s\": %s", "Startup \"%s\": %s"), name, wert);
             fund(kenn, "autostart", text,
-                 "Maus-Hilfsprogramm; ohne seinen Filtertreiber ueberfluessig.");
+                 TX("Maus-Hilfsprogramm; ohne seinen Filtertreiber ueberfluessig.", "Mouse helper program; useless without its filter driver."));
         }
     }
     RegCloseKey(k);
@@ -614,11 +615,11 @@ pruefen (void)
     HKEY  k;
     DWORD i;
 
-    printf("\n  Pruefen: fremde Maus-/Tastatur- und USB-Treiber, PS/2.\n\n");
+    printf(TX("\n  Pruefen: fremde Maus-/Tastatur- und USB-Treiber, PS/2.\n\n", "\n  Check: third-party mouse/keyboard and USB drivers, PS/2.\n\n"));
     funde = 0;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "SYSTEM\\CurrentControlSet\\Services", 0,
                       KEY_READ, &k) != ERROR_SUCCESS) {
-        printf("  Dienste nicht lesbar.\n");
+        printf(TX("  Dienste nicht lesbar.\n", "  Services not readable.\n"));
         return 0;
     }
     for (i = 0; ; i += 1) {
@@ -635,9 +636,9 @@ pruefen (void)
         sz_lesen(schl, "DisplayName", anzeige, sizeof(anzeige));
 
         if (gleich_ohne_gross(name, "i8042prt")) {
-            fund("dienst:i8042prt", "ps2", "i8042prt (PS/2-Tastatur und -Maus)",
-                 "Ohne PS/2-Tastatur Meldungen 15/17/19/20/26 -- harmlos. NUR abschalten,\n"
-                 "    wenn weder PS/2-Tastatur noch PS/2-Maus gebraucht wird.");
+            fund("dienst:i8042prt", "ps2", TX("i8042prt (PS/2-Tastatur und -Maus)", "i8042prt (PS/2 keyboard and mouse)"),
+                 TX("Ohne PS/2-Tastatur Meldungen 15/17/19/20/26 -- harmlos. NUR abschalten,\n"
+                 "    wenn weder PS/2-Tastatur noch PS/2-Maus gebraucht wird.", "Without a PS/2 keyboard: events 15/17/19/20/26 -- harmless. ONLY disable\n    if neither a PS/2 keyboard nor a PS/2 mouse is needed."));
             continue;
         }
         eingabe = enthaelt(gruppe, "pointer") || enthaelt(gruppe, "keyboard");
@@ -646,30 +647,30 @@ pruefen (void)
             eines_von(anzeige, maus_muster)) {
             char kenn[160], text[400];
             wsprintfA(kenn, "dienst:%s", name);
-            wsprintfA(text, "Maus-/Tastaturtreiber %s%s%s (Start %lu)", name,
+            wsprintfA(text, TX("Maus-/Tastaturtreiber %s%s%s (Start %lu)", "Mouse/keyboard driver %s%s%s (start %lu)"), name,
                       anzeige[0] ? " -- " : "", anzeige, start);
             fund(kenn, "maus", text,
-                 "Fremder Eingabefilter.  Logitech MouseWare hielt Klicks der USB-Maus\n"
-                 "    ~3 s fest.  Abschalten empfohlen.");
+                 TX("Fremder Eingabefilter.  Logitech MouseWare hielt Klicks der USB-Maus\n"
+                 "    ~3 s fest.  Abschalten empfohlen.", "Third-party input filter.  Logitech MouseWare held USB mouse clicks\n    for ~3 s.  Disabling recommended."));
             continue;
         }
         if ((enthaelt(name, "usb") || enthaelt(bild, "usb") || enthaelt(name, "hci") ||
              enthaelt(name, "ionusb")) && !enthaelt(name, "usbnt")) {
             char kenn[160], text[400];
             wsprintfA(kenn, "dienst:%s", name);
-            wsprintfA(text, "USB-Treiber %s%s%s (Start %lu)", name,
+            wsprintfA(text, TX("USB-Treiber %s%s%s (Start %lu)", "USB driver %s%s%s (start %lu)"), name,
                       anzeige[0] ? " -- " : "", anzeige, start);
             fund(kenn, "usb", text,
-                 "Ein anderer USB-Stapel an denselben Bausteinen vertraegt sich nicht.\n"
-                 "    Abschalten empfohlen.");
+                 TX("Ein anderer USB-Stapel an denselben Bausteinen vertraegt sich nicht.\n"
+                 "    Abschalten empfohlen.", "Another USB stack on the same controllers does not get along.\n    Disabling recommended."));
         }
     }
     RegCloseKey(k);
     run_pruefen(HKEY_LOCAL_MACHINE, "hklm");
     run_pruefen(HKEY_CURRENT_USER, "hkcu");
 
-    printf("\n  %d Fund(e).%s\n\n", funde,
-           funde ? "  Abschalten: usbinst abschalten <fund>; zurueck: usbinst wieder" : "");
+    printf(TX("\n  %d Fund(e).%s\n\n", "\n  %d finding(s).%s\n\n"), funde,
+           funde ? TX("  Abschalten: usbinst abschalten <fund>; zurueck: usbinst wieder", "  Disable: usbinst abschalten <finding>; undo: usbinst wieder") : "");
     return 1;
 }
 
@@ -682,7 +683,7 @@ abschalten (const char *kenn)
         DWORD start, alt;
         strcpy(schl, DIENSTE_PFAD); dran(schl, kenn + 7);
         if (!dword_lesen(schl, "Start", &start)) {
-            printf("  %s: kein solcher Dienst\n", kenn + 7);
+            printf(TX("  %s: kein solcher Dienst\n", "  %s: no such service\n"), kenn + 7);
             return 0;
         }
         strcpy(sich, "Dienst_"); dran(sich, kenn + 7);
@@ -690,7 +691,7 @@ abschalten (const char *kenn)
             dword_schreiben(SICHERUNG, sich, start);
         }
         dword_schreiben(schl, "Start", SERVICE_DISABLED);
-        printf("  %s abgeschaltet (war Start %lu; gesichert).  Wirkt ab dem naechsten Start.\n",
+        printf(TX("  %s abgeschaltet (war Start %lu; gesichert).  Wirkt ab dem naechsten Start.\n", "  %s disabled (was start %lu; saved).  Takes effect at the next start.\n"),
                kenn + 7, start);
         return 1;
     }
@@ -708,12 +709,12 @@ abschalten (const char *kenn)
             wsprintfA(sich, "Run_%.4s_%s", kenn + 4, name);
             sz_schreiben(SICHERUNG, sich, wert);
             RegDeleteValueA(k, name);
-            printf("  Autostart \"%s\" entfernt (gesichert).\n", name);
+            printf(TX("  Autostart \"%s\" entfernt (gesichert).\n", "  Startup entry \"%s\" removed (saved).\n"), name);
         }
         RegCloseKey(k);
         return 1;
     }
-    printf("  unbekannter Fund: %s\n", kenn);
+    printf(TX("  unbekannter Fund: %s\n", "  unknown finding: %s\n"), kenn);
     return 0;
 }
 
@@ -742,7 +743,7 @@ wieder (void)
             if (dword_lesen(SICHERUNG, namen[j], &start)) {
                 strcpy(schl, DIENSTE_PFAD); dran(schl, namen[j] + 7);
                 dword_schreiben(schl, "Start", start);
-                printf("  %s wieder eingeschaltet (Start %lu)\n", namen[j] + 7, start);
+                printf(TX("  %s wieder eingeschaltet (Start %lu)\n", "  %s enabled again (start %lu)\n"), namen[j] + 7, start);
             }
         } else {
             char  wert[MAX_PATH];
@@ -754,7 +755,7 @@ wieder (void)
                     RegSetValueExA(r, namen[j] + 9, 0, REG_SZ, (const BYTE *)wert,
                                    (DWORD)strlen(wert) + 1);
                     RegCloseKey(r);
-                    printf("  Autostart \"%s\" wieder eingetragen\n", namen[j] + 9);
+                    printf(TX("  Autostart \"%s\" wieder eingetragen\n", "  Startup entry \"%s\" restored\n"), namen[j] + 9);
                 }
             }
         }
@@ -779,7 +780,7 @@ dll_melden (const char *name, int an)
         typedef LONG (WINAPI *RF)(void);
         RF f = (RF)GetProcAddress(m, an ? "DllRegisterServer" : "DllUnregisterServer");
         if (f != 0 && f() == 0) {
-            printf("  %s %s\n", name, an ? "angemeldet" : "abgemeldet");
+            printf("  %s %s\n", name, an ? TX("angemeldet", "registered") : TX("abgemeldet", "unregistered"));
         }
         FreeLibrary(m);
     }
@@ -791,15 +792,15 @@ zusatz_ein (void)
     HKEY k;
     if (ersetzen("usbmausx.dll")) {
         dll_melden("usbmausx.dll", 1);
-        printf("  Systemsteuerung -> Maus: Reiter \"USB-Maustasten\"\n");
+        printf(TX("  Systemsteuerung -> Maus: Reiter \"USB-Maustasten\"\n", "  Control Panel -> Mouse: \"USB mouse buttons\" tab\n"));
     }
     if (ersetzen("usbtastx.dll")) {
         dll_melden("usbtastx.dll", 1);
-        printf("  Systemsteuerung -> Tastatur: Reiter \"Sondertasten\"\n");
-        printf("    (Befehlszeile/Skript: rundll32 usbtastx.dll,Sondertaste ...)\n");
+        printf(TX("  Systemsteuerung -> Tastatur: Reiter \"Sondertasten\"\n", "  Control Panel -> Keyboard: \"Special keys\" tab\n"));
+        printf(TX("    (Befehlszeile/Skript: rundll32 usbtastx.dll,Sondertaste ...)\n", "    (command line/script: rundll32 usbtastx.dll,Sondertaste ...)\n"));
     }
     if (ersetzen("devmgr.cpl")) {
-        printf("  Systemsteuerung -> Geraetemanager (PCI- und USB-Geraete)\n");
+        printf(TX("  Systemsteuerung -> Geraetemanager (PCI- und USB-Geraete)\n", "  Control Panel -> Device Manager (PCI and USB devices)\n"));
     }
     ersetzen("devmgr.exe");
     /*  PCISCAN: kleiner Treiber, mit dem der Geraetemanager die PCI-Geraete
@@ -834,14 +835,14 @@ zusatz_ein (void)
             if (s != NULL) {
                 if (StartServiceA(s, 0, NULL) ||
                     GetLastError() == 1056 /* laeuft schon */) {
-                    printf("  PCISCAN: PCI-Lesedienst eingerichtet (Start automatisch), laeuft\n");
+                    printf(TX("  PCISCAN: PCI-Lesedienst eingerichtet (Start automatisch), laeuft\n", "  PCISCAN: PCI reader service installed (automatic start), running\n"));
                 } else {
-                    printf("  PCISCAN: eingerichtet (Start automatisch), Start jetzt: Fehler %lu"
-                           " -- laeuft nach dem Neustart\n", GetLastError());
+                    printf(TX("  PCISCAN: eingerichtet (Start automatisch), Start jetzt: Fehler %lu"
+                           " -- laeuft nach dem Neustart\n", "  PCISCAN: installed (automatic start), starting now: error %lu -- runs after the restart\n"), GetLastError());
                 }
                 CloseServiceHandle(s);
             } else {
-                printf("  PCISCAN: Dienst nicht anlegbar, Fehler %lu\n", GetLastError());
+                printf(TX("  PCISCAN: Dienst nicht anlegbar, Fehler %lu\n", "  PCISCAN: cannot create service, error %lu\n"), GetLastError());
             }
             CloseServiceHandle(psm);
         }
@@ -849,7 +850,7 @@ zusatz_ein (void)
     /*  HTTPS fuer "PCI.IDS..." im Geraetemanager: PCIHOLE (wolfSSL, TLS 1.2)
         und die Zertifikatsliste.  Beide gehoeren zusammen.  */
     if (ersetzen("pcihole.exe") && ersetzen("cacert.pem")) {
-        printf("  PCIHOLE.EXE + CACERT.PEM: PCI.IDS auch ueber https://\n");
+        printf(TX("  PCIHOLE.EXE + CACERT.PEM: PCI.IDS auch ueber https://\n", "  PCIHOLE.EXE + CACERT.PEM: PCI.IDS also via https://\n"));
     }
     /*  PCI.IDS (Geraetenamen) nur, wenn noch keine da ist -- eine im
         Geraetemanager aktualisierte Datei nicht durch den aelteren Stand
@@ -859,15 +860,15 @@ zusatz_ein (void)
         strcpy(z, systemordner); dran(z, "\\pci.ids");
         if (GetFileAttributesA(z) == 0xFFFFFFFFul) {
             if (ersetzen("pci.ids")) {
-                printf("  PCI.IDS (Geraetenamen) nach system32\n");
+                printf(TX("  PCI.IDS (Geraetenamen) nach system32\n", "  PCI.IDS (device names) copied to system32\n"));
             }
         } else {
-            printf("  PCI.IDS schon vorhanden -- bleibt (Geraetemanager: \"PCI.IDS...\" aktualisiert)\n");
+            printf(TX("  PCI.IDS schon vorhanden -- bleibt (Geraetemanager: \"PCI.IDS...\" aktualisiert)\n", "  PCI.IDS already present -- kept (Device Manager: \"PCI.IDS...\" updates it)\n"));
         }
     }
     if (ersetzen("usbtasten.exe")) {
         sz_schreiben("SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run", "USBTASTEN", "usbtasten.exe");
-        printf("  USBTASTEN.EXE im Autostart (Lautstaerke, Programme per Sondertaste)\n");
+        printf(TX("  USBTASTEN.EXE im Autostart (Lautstaerke, Programme per Sondertaste)\n", "  USBTASTEN.EXE in Startup (safe removal, volume, programs via special keys)\n"));
     }
 }
 
@@ -914,10 +915,13 @@ zustand (void)
     DWORD start, wert;
     int   laeuft, i, eingerichtet = 0;
 
-    static const char *startname[] = { "Boot", "System", "Automatisch",
-                                       "Manuell", "Deaktiviert" };
+    static const char *startname_de[] = { "Boot", "System", "Automatisch",
+                                          "Manuell", "Deaktiviert" };
+    static const char *startname_en[] = { "Boot", "System", "Automatic",
+                                          "Manual", "Disabled" };
+    const char **startname = sprache_en() ? startname_en : startname_de;
 
-    printf("\n  Bauform   Dienst   Start          laeuft  Bericht\n");
+    printf(TX("\n  Bauform   Dienst   Start          laeuft  Bericht\n", "\n  Type      Service  Start          running Log\n"));
     printf("  ---------------------------------------------------\n");
 
     for (i = 0; i < 5; i += 1) {
@@ -938,19 +942,19 @@ zustand (void)
         }
 
         printf("  %-8s  %-7s  %-13s  %-6s  %s\n", arten[i], dienste[i],
-               (start <= 4) ? startname[start] : "?", laeuft ? "ja" : "nein",
-               (wert == 0) ? "aus" : (wert == 1) ? "COM1" :
+               (start <= 4) ? startname[start] : "?", laeuft ? TX("ja", "yes") : TX("nein", "no"),
+               (wert == 0) ? TX("aus", "off") : (wert == 1) ? "COM1" :
                (wert == 2) ? "COM2" : "Port");
     }
 
     if (eingerichtet == 0) {
-        printf("  keiner eingerichtet\n");
+        printf(TX("  keiner eingerichtet\n", "  none installed\n"));
     }
 
     if (dword_lesen(DIENSTE_PFAD "Kbdclass\\Parameters", "ConnectMultiplePorts",
                     &wert)) {
-        printf("\n  Kbdclass ConnectMultiplePorts = %lu%s\n", wert,
-               wert ? "" : "   (USB-Tastatur wird so nicht gelesen)");
+        printf(TX("\n  Kbdclass ConnectMultiplePorts = %lu%s\n", "\n  Kbdclass ConnectMultiplePorts = %lu%s\n"), wert,
+               wert ? "" : TX("   (USB-Tastatur wird so nicht gelesen)", "   (USB keyboard is not read this way)"));
     }
 
     if (dword_lesen(DIENSTE_PFAD "Mouclass\\Parameters", "ConnectMultiplePorts",
@@ -970,7 +974,7 @@ probe (int art, DWORD seriell)
     HANDLE    h;
     int       i;
 
-    printf("\n  Probe: %s -- einmal von Hand starten, nichts fest eintragen.\n\n",
+    printf(TX("\n  Probe: %s -- einmal von Hand starten, nichts fest eintragen.\n\n", "\n  Trial: %s -- start once by hand, nothing installed permanently.\n\n"),
            dienste[art]);
 
     for (i = 0; i < 5; i += 1) {
@@ -995,8 +999,8 @@ probe (int art, DWORD seriell)
         DWORD e = GetLastError();
         if (e != 1056) {
             fehlertext("StartService", e);
-            printf("\n  Der Treiber laedt nicht.  Mit \"usbinst aus\" entfernen;\n"
-                   "  der serielle Bericht sagt, woran es lag.\n\n");
+            printf(TX("\n  Der Treiber laedt nicht.  Mit \"usbinst aus\" entfernen;\n"
+                   "  der serielle Bericht sagt, woran es lag.\n\n", "\n  The driver does not load.  Remove it with \"usbinst aus\";\n  the serial log tells you why.\n\n"));
             if (s != NULL) CloseServiceHandle(s);
             return 0;
         }
@@ -1009,16 +1013,16 @@ probe (int art, DWORD seriell)
     h = CreateFileA(geraete[art], GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
 
     if (h == INVALID_HANDLE_VALUE) {
-        printf("  Geladen, aber %s antwortet nicht.\n", geraete[art]);
+        printf(TX("  Geladen, aber %s antwortet nicht.\n", "  Loaded, but %s does not answer.\n"), geraete[art]);
         return 0;
     }
 
     CloseHandle(h);
 
-    printf("\n  Der Treiber laeuft.  Bausteine und Geraete zeigen:\n"
+    printf(TX("\n  Der Treiber laeuft.  Bausteine und Geraete zeigen:\n"
            "      usbtest bausteine      rundll32 usbgeraet.dll,Geraete\n\n"
            "  Tastatur und Maus gehen bei dieser Probe noch NICHT -- kbdclass\n"
-           "  zaehlt seine Anschluesse nur beim Booten.  Dafuer:  usbinst ein\n\n");
+           "  zaehlt seine Anschluesse nur beim Booten.  Dafuer:  usbinst ein\n\n", "\n  The driver is running.  Show controllers and devices:\n      usbtest bausteine      rundll32 usbgeraet.dll,Geraete\n\n  Keyboard and mouse do NOT work yet in this trial -- kbdclass\n  only counts its ports at boot.  For that:  usbinst ein\n\n"));
     return 1;
 }
 
@@ -1084,8 +1088,8 @@ ersetzen (const char *name)
         dran(neu, ".neu");
         if (kopieren(q, neu) &&
             MoveFileExA(neu, z, MOVEFILE_REPLACE_EXISTING | MOVEFILE_DELAY_UNTIL_REBOOT)) {
-            printf("  %s ist in Benutzung -- die neue Fassung wird beim\n"
-                   "  naechsten Start eingesetzt.\n", name);
+            printf(TX("  %s ist in Benutzung -- die neue Fassung wird beim\n"
+                   "  naechsten Start eingesetzt.\n", "  %s is in use -- the new version will be put in place\n  at the next start.\n"), name);
             return 1;
         }
     }
@@ -1108,9 +1112,9 @@ wegraeumen (const char *name)
     }
     schreibbar(z);
     if (DeleteFileA(z)) {
-        printf("  %s entfernt\n", name);
+        printf(TX("  %s entfernt\n", "  %s removed\n"), name);
     } else if (MoveFileExA(z, NULL, MOVEFILE_DELAY_UNTIL_REBOOT)) {
-        printf("  %s ist in Benutzung -- wird beim naechsten Start entfernt\n", name);
+        printf(TX("  %s ist in Benutzung -- wird beim naechsten Start entfernt\n", "  %s is in use -- will be removed at the next start\n"), name);
     }
 }
 
@@ -1229,10 +1233,10 @@ spooler_neu (void)
             }
         }
         if (laeuft) {
-            printf("  Spooler neu gestartet (liest die Anschluesse)%s\n",
-                   versuch > 1 ? " -- im zweiten Anlauf" : "");
+            printf(TX("  Spooler neu gestartet (liest die Anschluesse)%s\n", "  Spooler restarted (reads the ports)%s\n"),
+                   versuch > 1 ? TX(" -- im zweiten Anlauf", " -- on the second attempt") : "");
         } else {
-            printf("  Spooler startet nicht wieder -- bitte von Hand: net start spooler\n");
+            printf(TX("  Spooler startet nicht wieder -- bitte von Hand: net start spooler\n", "  Spooler does not restart -- please by hand: net start spooler\n"));
         }
     }
     CloseServiceHandle(s);
@@ -1269,7 +1273,7 @@ anschluesse_ein (void)
 
     if (neu) {
         sz_schreiben(SICHERUNG, "Anschluesse", merk);
-        printf("  Druckeranschluesse \\\\.\\USBPRN1..4 fuer den Spooler angelegt (%d neu)\n", neu);
+        printf(TX("  Druckeranschluesse \\\\.\\USBPRN1..4 fuer den Spooler angelegt (%d neu)\n", "  Printer ports \\\\.\\USBPRN1..4 created for the spooler (%d new)\n"), neu);
         spooler_neu();
     }
 }
@@ -1292,7 +1296,7 @@ anschluesse_aus (void)
         if (wer != 0) {
             size_t e = strlen(rest);
             rest[e] = merk[i]; rest[e + 1] = '\0';
-            printf("  %s bleibt -- Drucker \"%s\" benutzt ihn\n", name, wer);
+            printf(TX("  %s bleibt -- Drucker \"%s\" benutzt ihn\n", "  %s kept -- printer \"%s\" uses it\n"), name, wer);
         } else if (RegDeleteValueA(k, name) == 0) {
             weg += 1;
         }
@@ -1303,7 +1307,7 @@ anschluesse_aus (void)
     else                  wert_loeschen(SICHERUNG, "Anschluesse");
 
     if (weg) {
-        printf("  %d Druckeranschluss/-anschluesse entfernt\n", weg);
+        printf(TX("  %d Druckeranschluss/-anschluesse entfernt\n", "  %d printer port(s) removed\n"), weg);
         spooler_neu();
     }
 }
@@ -1322,17 +1326,17 @@ gamepad_hinweis (int beim_entfernen)
 
     if (beim_entfernen) {
         if (xbox) {
-            printf("  Hinweis: das Gamepad-Paket (usbxbox) ist noch eingerichtet.  Ohne\n"
-                   "  USB-Paket laedt es nicht (stoert nicht).  Entfernen: xboxinst aus\n");
+            printf(TX("  Hinweis: das Gamepad-Paket (usbxbox) ist noch eingerichtet.  Ohne\n"
+                   "  USB-Paket laedt es nicht (stoert nicht).  Entfernen: xboxinst aus\n", "  Note: the gamepad package (usbxbox) is still installed.  Without\n  the USB package it does not load (harmless).  Remove: xboxinst aus\n"));
         }
         return;
     }
     if (!xbox && sz_lesen("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Drivers32",
                           "joystick", wert, sizeof(wert)) &&
         lstrcmpiA(wert, "usbjoy.dll") == 0) {
-        printf("  Gamepads: der Joystick-Teil steckt nicht mehr in usbnt.sys.  Fuer\n"
+        printf(TX("  Gamepads: der Joystick-Teil steckt nicht mehr in usbnt.sys.  Fuer\n"
                "  Xbox-Controller und Gamepads das Paket XBOXINST einrichten:\n"
-               "      xboxinst ein   (nach dem Neustart)\n");
+               "      xboxinst ein   (nach dem Neustart)\n", "  Gamepads: the joystick part is no longer in usbnt.sys.  For\n  Xbox controllers and gamepads install the XBOXINST package:\n      xboxinst ein   (after the restart)\n"));
     }
 }
 
@@ -1342,7 +1346,7 @@ ein (int art, DWORD seriell)
     char schl[160];
     int  i;
 
-    printf("\n  Einrichten: %s, Start mit dem System, Gruppe \"Keyboard Port\".\n\n",
+    printf(TX("\n  Einrichten: %s, Start mit dem System, Gruppe \"Keyboard Port\".\n\n", "\n  Install: %s, starts with the system, group \"Keyboard Port\".\n\n"),
            dienste[art]);
 
     for (i = 0; i < 5; i += 1) {
@@ -1360,12 +1364,12 @@ ein (int art, DWORD seriell)
     dran(schl, dienste[art]);
     dran(schl, "\\Parameters");
     dword_schreiben(schl, "Ausgabe", seriell);
-    printf("  Bericht: %s\n", (seriell == 0) ? "aus" :
+    printf(TX("  Bericht: %s\n", "  Log: %s\n"), (seriell == 0) ? TX("aus", "off") :
                               (seriell == 1) ? "COM1" : "COM2");
 
     sichern_und_setzen("Kbdclass", "ConnectMultiplePorts", 1);
     sichern_und_setzen("Mouclass", "ConnectMultiplePorts", 1);
-    printf("  Kbdclass/Mouclass: ConnectMultiplePorts = 1 (alte Werte gesichert)\n");
+    printf(TX("  Kbdclass/Mouclass: ConnectMultiplePorts = 1 (alte Werte gesichert)\n", "  Kbdclass/Mouclass: ConnectMultiplePorts = 1 (old values saved)\n"));
 
     /*  Die Werkzeuge gleich mit, wenn sie daneben liegen.  */
 
@@ -1397,17 +1401,17 @@ ein (int art, DWORD seriell)
 
     zusatz_ein();
     if (ersetzen("usbmaus.cpl")) {
-        printf("  Maustasten 1..8 erkennen und belegen: Systemsteuerung -> USB-Maus\n");
+        printf(TX("  Maustasten 1..8 erkennen und belegen: Systemsteuerung -> USB-Maus\n", "  Detect and assign mouse buttons 1..8: Control Panel -> USB Mouse\n"));
     }
     anschluesse_ein();
 
     pruefe_umfeld(seriell);
     gamepad_hinweis(0);
 
-    printf("\n  Fertig.  Der Treiber laedt ab dem naechsten Start.\n"
+    printf(TX("\n  Fertig.  Der Treiber laedt ab dem naechsten Start.\n"
            "  Geht beim Booten etwas schief: beim Start die LEERTASTE\n"
            "  druecken und \"Letzte als funktionierend bekannte\n"
-           "  Konfiguration\" waehlen -- dann ist alles wie vorher.\n\n");
+           "  Konfiguration\" waehlen -- dann ist alles wie vorher.\n\n", "\n  Done.  The driver loads from the next start on.\n  If something goes wrong at boot: press the SPACEBAR\n  during startup and choose \"Last Known Good\n  Configuration\" -- then everything is as before.\n\n"));
     return 1;
 }
 
@@ -1416,7 +1420,7 @@ aus (void)
 {
     int i;
 
-    printf("\n  Entfernen.\n\n");
+    printf(TX("\n  Entfernen.\n\n", "\n  Remove.\n\n"));
 
     for (i = 0; i < 5; i += 1) {
         dienst_entfernen(dienste[i], 0);
@@ -1430,9 +1434,9 @@ aus (void)
     anschluesse_aus();
     gamepad_hinweis(1);
 
-    printf("\n  Die Treiberdatei bleibt in system32\\drivers liegen; ohne\n"
+    printf(TX("\n  Die Treiberdatei bleibt in system32\\drivers liegen; ohne\n"
            "  Dienst wird sie nicht geladen.  Ab dem naechsten Start ist\n"
-           "  der Treiber weg.\n\n");
+           "  der Treiber weg.\n\n", "\n  The driver file stays in system32\\drivers; without the\n  service it is not loaded.  From the next start on the\n  driver is gone.\n\n"));
     return 1;
 }
 
@@ -1451,7 +1455,7 @@ neustart (void)
         CloseHandle(t);
     }
 
-    printf("  Neustart ...\n");
+    printf(TX("  Neustart ...\n", "  Restarting ...\n"));
 
     if (!ExitWindowsEx(EWX_REBOOT, 0)) {
         fehlertext("ExitWindowsEx", GetLastError());
@@ -1523,7 +1527,7 @@ belegung_gueltig (const char *s)
                 w[i] = a[i];
             }
             w[i] = '\0';
-            printf("  \"%s\" kenne ich nicht.  usbinst taste  zeigt die Namen.\n", w);
+            printf(TX("  \"%s\" kenne ich nicht.  usbinst taste  zeigt die Namen.\n", "  I do not know \"%s\".  usbinst taste  shows the names.\n"), w);
             return 0;
         }
         if (e == 0) {
@@ -1551,7 +1555,7 @@ taste_befehl (int argc, char **argv)
     }
 
     if (dienst == 0) {
-        printf("  Kein Treiber eingerichtet -- erst  usbinst ein.\n\n");
+        printf(TX("  Kein Treiber eingerichtet -- erst  usbinst ein.\n\n", "  No driver installed -- first  usbinst ein.\n\n"));
         return 0;
     }
 
@@ -1567,7 +1571,7 @@ taste_befehl (int argc, char **argv)
 
     if (argc == 2) {
 
-        printf("\n  Maustasten 1..8 (%s):\n\n", dienst);
+        printf(TX("\n  Maustasten 1..8 (%s):\n\n", "\n  Mouse buttons 1..8 (%s):\n\n"), dienst);
 
         for (nr = 1; nr <= 8; nr += 1) {
             strcpy(name, "Taste");
@@ -1576,15 +1580,15 @@ taste_befehl (int argc, char **argv)
             n = sizeof(wert);
             if (RegQueryValueExA(k, name, NULL, &typ, (BYTE *)wert, &n) == 0 &&
                 typ == REG_SZ && wert[0] != '\0') {
-                printf("    Taste %d  %s\n", nr, wert);
+                printf(TX("    Taste %d  %s\n", "    Button %d  %s\n"), nr, wert);
             } else {
-                printf("    Taste %d  %s  (Vorgabe)\n", nr, vorgabe[nr - 1]);
+                printf(TX("    Taste %d  %s  (Vorgabe)\n", "    Button %d  %s  (default)\n"), nr, vorgabe[nr - 1]);
             }
         }
 
-        printf("\n  Aendern:  usbinst taste 4 strg+c      Namen: alt strg umschalt\n"
+        printf(TX("\n  Aendern:  usbinst taste 4 strg+c      Namen: alt strg umschalt\n"
                "  win links rechts hoch runter bildauf bildab pos1 ende enter esc\n"
-               "  tab entf rueck f1..f12 a..z 0..9 code:xx  mitte doppelklick aus\n\n");
+               "  tab entf rueck f1..f12 a..z 0..9 code:xx  mitte doppelklick aus\n\n", "\n  Change:  usbinst taste 4 strg+c      Names: alt strg (ctrl) umschalt (shift)\n  win links rechts hoch runter bildauf bildab pos1 ende enter esc\n  tab entf rueck f1..f12 a..z 0..9 code:xx  mitte doppelklick aus\n  (the names are German key names: links=left, rechts=right, hoch=up, ...)\n\n"));
         RegCloseKey(k);
         return 1;
     }
@@ -1592,7 +1596,7 @@ taste_befehl (int argc, char **argv)
     nr = atoi(argv[2]);
 
     if (nr < 1 || nr > 8 || argc < 4) {
-        printf("  usbinst taste <1..8> <belegung>\n\n");
+        printf(TX("  usbinst taste <1..8> <belegung>\n\n", "  usbinst taste <1..8> <assignment>\n\n"));
         RegCloseKey(k);
         return 0;
     }
@@ -1609,14 +1613,14 @@ taste_befehl (int argc, char **argv)
 
     if (strcmp(klein, "vorgabe") == 0) {
         RegDeleteValueA(k, name);
-        printf("  Taste %d: Vorgabe (%s)\n", nr, vorgabe[nr - 1]);
+        printf(TX("  Taste %d: Vorgabe (%s)\n", "  Button %d: default (%s)\n"), nr, vorgabe[nr - 1]);
     } else if (!belegung_gueltig(klein)) {
         RegCloseKey(k);
         return 0;
     } else {
         RegSetValueExA(k, name, 0, REG_SZ, (const BYTE *)klein,
                        (DWORD)strlen(klein) + 1);
-        printf("  Taste %d = %s\n", nr, klein);
+        printf(TX("  Taste %d = %s\n", "  Button %d = %s\n"), nr, klein);
     }
 
     RegCloseKey(k);
@@ -1643,7 +1647,7 @@ taste_befehl (int argc, char **argv)
                                      &got, NULL);
             CloseHandle(h);
         }
-        printf(sofort ? "  Wirkt sofort.\n\n" : "  Wirkt ab dem naechsten Start.\n\n");
+        printf(sofort ? TX("  Wirkt sofort.\n\n", "  Takes effect immediately.\n\n") : TX("  Wirkt ab dem naechsten Start.\n\n", "  Takes effect at the next start.\n\n"));
     }
     return 1;
 }
@@ -1660,7 +1664,7 @@ main (int argc, char **argv)
     char       *p;
     int         ok = 1;
 
-    printf("\nusbinst -- FreeBSD-USB fuer Windows NT 4.0 einrichten\n");
+    printf(TX("\nusbinst -- FreeBSD-USB fuer Windows NT 4.0 einrichten\n", "\nusbinst -- install FreeBSD USB for Windows NT 4.0\n"));
 
     for (i = 1; i < argc; i += 1) {
         if (strcmp(argv[i], "-seriell") == 0 && i + 1 < argc) {
@@ -1679,13 +1683,13 @@ main (int argc, char **argv)
         } else if (art_index(argv[i]) >= 0) {
             art = art_index(argv[i]);
         } else {
-            printf("  unbekannt: %s\n", argv[i]);
+            printf(TX("  unbekannt: %s\n", "  unknown: %s\n"), argv[i]);
             return 1;
         }
     }
 
     if (seriell > 2) {
-        printf("  -seriell 0, 1 oder 2\n");
+        printf(TX("  -seriell 0, 1 oder 2\n", "  -seriell 0, 1 or 2\n"));
         return 1;
     }
 
@@ -1724,9 +1728,9 @@ main (int argc, char **argv)
     } else if (strcmp(befehl, "aus") == 0) {
         ok = aus();
     } else {
-        printf("\n  usbinst [probe|ein|aus] [usbnt|uhci|ohci|ehci|xhci]\n"
+        printf(TX("\n  usbinst [probe|ein|aus] [usbnt|uhci|ohci|ehci|xhci]\n"
                "          [-seriell 0|1|2] [-neustart]\n"
-               "  usbinst taste [4..8 belegung]\n\n");
+               "  usbinst taste [4..8 belegung]\n\n", "\n  usbinst [probe|ein|aus] [usbnt|uhci|ohci|ehci|xhci]\n          [-seriell 0|1|2] [-neustart]\n  usbinst taste [4..8 assignment]\n\n  probe = trial start, ein = install, aus = remove,\n  pruefen = check for conflicting drivers\n\n"));
         ok = 0;
     }
 

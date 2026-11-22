@@ -21,6 +21,7 @@
 
 #include <windows.h>
 #include "auswurf.h"
+#include "sprache.h"
 
 #define FSCTL_LOCK_VOLUME_NT       0x00090018
 #define FSCTL_DISMOUNT_VOLUME_NT   0x00090020
@@ -91,13 +92,13 @@ usb_auswerfen_warten (char lw, char *meldung, int max,
                     FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
                     0, NULL);
     if (h == INVALID_HANDLE_VALUE) {
-        wsprintfA(t, "%c: laesst sich nicht oeffnen (Fehler %lu).", lw, GetLastError());
+        wsprintfA(t, TX("%c: laesst sich nicht oeffnen (Fehler %lu).", "%c: cannot be opened (error %lu)."), lw, GetLastError());
         if (meldung) lstrcpynA(meldung, t, max);
         return AUSWURF_FEHLER;
     }
 
     schritt(r, AUSWURF_SCHRITT_SCHREIBEN, 0);
-    wsprintfA(t, "%c: ausschreiben ... %s", lw, FlushFileBuffers(h) ? "ok" : "Fehler");
+    wsprintfA(t, TX("%c: ausschreiben ... %s", "%c: flushing ... %s"), lw, FlushFileBuffers(h) ? "ok" : TX("Fehler", "error"));
     melden(fortschritt, t);
 
     /*  Sperren.  Nach dem Schliessen einer Datei haelt der Cache-Manager
@@ -116,19 +117,19 @@ usb_auswerfen_warten (char lw, char *meldung, int max,
             break;
         }
         if (k == 0) {
-            wsprintfA(t, "%c: sperren ... warte auf den Cache", lw);
+            wsprintfA(t, TX("%c: sperren ... warte auf den Cache", "%c: locking ... waiting for the cache"), lw);
             melden(fortschritt, t);
         }
         if (r != 0) {
             if (r->abbrechen != 0 && r->abbrechen(r)) {
                 CloseHandle(h);
-                wsprintfA(t, "%c: Warten abgebrochen; nichts ausgeworfen.", lw);
+                wsprintfA(t, TX("%c: Warten abgebrochen; nichts ausgeworfen.", "%c: waiting cancelled; nothing was ejected."), lw);
                 if (meldung) lstrcpynA(meldung, t, max);
                 return AUSWURF_ABGEBROCHEN;
             }
             if (!usb_laufwerk(lw, 0, 0)) {
                 CloseHandle(h);
-                wsprintfA(t, "%c: wurde abgezogen, bevor alles abgeschlossen war.", lw);
+                wsprintfA(t, TX("%c: wurde abgezogen, bevor alles abgeschlossen war.", "%c: was unplugged before everything was finished."), lw);
                 if (meldung) lstrcpynA(meldung, t, max);
                 return AUSWURF_ABGEZOGEN;
             }
@@ -142,26 +143,32 @@ usb_auswerfen_warten (char lw, char *meldung, int max,
         }
     }
     if (r == 0 && k >= 20) {
-        wsprintfA(t, "%c: ist noch in Benutzung (Fehler %lu).\r\n\r\n"
-                     "Alles Geschriebene ist auf dem Laufwerk, aber eine Datei oder ein "
-                     "Fenster ist noch offen. Bitte schliessen und noch einmal "
-                     "versuchen. Noch NICHT herausziehen.", lw, GetLastError());
+        wsprintfA(t, TX("%c: ist noch in Benutzung (Fehler %lu).\r\n\r\n"
+                        "Alles Geschriebene ist auf dem Laufwerk, aber eine Datei oder ein "
+                        "Fenster ist noch offen. Bitte schliessen und noch einmal "
+                        "versuchen. Noch NICHT herausziehen.",
+                        "%c: is still in use (error %lu).\r\n\r\n"
+                        "Everything written is on the drive, but a file or a window "
+                        "is still open. Please close it and try again. "
+                        "Do NOT unplug yet."), lw, GetLastError());
         if (meldung) lstrcpynA(meldung, t, max);
         CloseHandle(h);
         return AUSWURF_OFFEN;
     }
-    wsprintfA(t, "%c: sperren ... ok", lw);
+    wsprintfA(t, TX("%c: sperren ... ok", "%c: locking ... ok"), lw);
     melden(fortschritt, t);
     schritt(r, AUSWURF_SCHRITT_ABMELDEN, 0);
 
     if (!DeviceIoControl(h, FSCTL_DISMOUNT_VOLUME_NT, NULL, 0, NULL, 0, &n, NULL)) {
-        wsprintfA(t, "%c: Dateisystem laesst sich nicht abmelden (Fehler %lu).\r\n\r\n"
-                     "Noch NICHT herausziehen.", lw, GetLastError());
+        wsprintfA(t, TX("%c: Dateisystem laesst sich nicht abmelden (Fehler %lu).\r\n\r\n"
+                        "Noch NICHT herausziehen.",
+                        "%c: the file system cannot be dismounted (error %lu).\r\n\r\n"
+                        "Do NOT unplug yet."), lw, GetLastError());
         if (meldung) lstrcpynA(meldung, t, max);
         CloseHandle(h);
         return AUSWURF_FEHLER;
     }
-    wsprintfA(t, "%c: Dateisystem abmelden ... ok", lw);
+    wsprintfA(t, TX("%c: Dateisystem abmelden ... ok", "%c: dismounting file system ... ok"), lw);
     melden(fortschritt, t);
 
     /*  Der Treiber wartet, bis alles davor Gestellte durch ist, und
@@ -171,11 +178,13 @@ usb_auswerfen_warten (char lw, char *meldung, int max,
     schritt(r, AUSWURF_SCHRITT_TREIBER, 0);
     if (!DeviceIoControl(h, IOCTL_DISK_EJECT_MEDIA_NT, NULL, 0, NULL, 0, &n, NULL)) {
         DWORD f = GetLastError();
-        wsprintfA(t, "%c: Auswurf beim Treiber: Fehler %lu (alter Treiber?). "
-                     "Das Dateisystem ist abgemeldet.", lw, f);
+        wsprintfA(t, TX("%c: Auswurf beim Treiber: Fehler %lu (alter Treiber?). "
+                        "Das Dateisystem ist abgemeldet.",
+                        "%c: eject request to the driver: error %lu (old driver?). "
+                        "The file system is dismounted."), lw, f);
         melden(fortschritt, t);
     } else {
-        wsprintfA(t, "%c: Treiber: alle Auftraege fertig, Geraet angehalten", lw);
+        wsprintfA(t, TX("%c: Treiber: alle Auftraege fertig, Geraet angehalten", "%c: driver: all requests finished, device stopped"), lw);
         melden(fortschritt, t);
     }
 

@@ -1,5 +1,7 @@
 # FreeBSD-USB für Windows NT 4.0
 
+*English: [README.md](README.md)*
+
 Ein USB-Treiber für Windows NT 4.0. NT 4.0 kennt von sich aus gar kein USB.
 Dieser Treiber bringt es nach: Tastaturen, Mäuse, USB-Sticks und Festplatten,
 Drucker und Gamepads funktionieren damit an allen vier Arten von
@@ -23,6 +25,15 @@ und die Wege, auf denen Programme und andere Treiber zugreifen.
 
 **Voraussetzung:** Windows NT 4.0 mit Service Pack 6a, angemeldet als
 Administrator.
+
+### Mit dem Installer (empfohlen)
+
+`usbnt-setup-<Fassung>.exe` starten. Zuerst wird die Sprache gewählt
+(**Deutsch** oder **English**). Die Wahl gilt auch für alle Programme des
+Treibers (USBTASTEN, USBSETUP, USBINST, Systemsteuerungs-Reiter,
+Gerätemanager); sie steht in `HKLM\SOFTWARE\UsbNt`, Wert `Sprache`
+(`de`/`en`). Fehlt der Wert, richten sich die Programme nach den
+Ländereinstellungen.
 
 ### Mit dem Fenster
 

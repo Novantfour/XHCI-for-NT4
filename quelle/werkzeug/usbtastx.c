@@ -74,7 +74,23 @@ static char   neu[NTU_SONDER_ANZAHL][NTU_SONDER_TEXT];       /* auf der Seite */
 static int    gewaehlt = 0;
 static int    fuellt;                                        /* Feld wird gesetzt */
 
-static const char *auswahl[] = {
+static const char *auswahl_en[] = {
+    "aus  (no effect)",
+    "lauter  (volume +)",
+    "leiser  (volume -)",
+    "stumm  (sound on/off)",
+    "programm:calc.exe  (Calculator)",
+    "programm:explorer.exe  (Explorer)",
+    "programm:notepad.exe  (Notepad)",
+    "alt+links  (back)",
+    "alt+rechts  (forward)",
+    "f5  (refresh)",
+    "strg+c  (copy)",
+    "strg+v  (paste)",
+    "alt+f4  (close window)",
+    "f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24"
+};
+static const char *auswahl_de[] = {
     "aus  (keine Wirkung)",
     "lauter  (Lautst\xe4rke +)",
     "leiser  (Lautst\xe4rke -)",
@@ -90,7 +106,8 @@ static const char *auswahl[] = {
     "alt+f4  (Fenster schlie\xdf" "en)",
     "f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24"
 };
-#define N_AUSWAHL (sizeof(auswahl) / sizeof(auswahl[0]))
+#define auswahl (sprache_en() ? auswahl_en : auswahl_de)
+#define N_AUSWAHL (sizeof(auswahl_de) / sizeof(auswahl_de[0]))
 
 static void
 oeffnen (void)
@@ -193,12 +210,12 @@ status_zeile (void)
 {
     char z[160];
     if (geraet == INVALID_HANDLE_VALUE) {
-        lstrcpyA(z, "Der USB-Treiber ist nicht geladen.");
+        lstrcpyA(z, TX("Der USB-Treiber ist nicht geladen.", "The USB driver is not loaded."));
     } else if (!zustand_ok) {
-        lstrcpyA(z, "Der USB-Treiber kennt Sondertasten nicht -- bitte neuere Fassung einrichten.");
+        lstrcpyA(z, TX("Der USB-Treiber kennt Sondertasten nicht -- bitte neuere Fassung einrichten.", "The USB driver does not know special keys -- please install a newer version."));
     } else {
-        wsprintfA(z, "Dr\xfc" "cken Sie eine Sondertaste -- die Liste springt zu ihr.%s",
-                  zustand.Tastaturen ? "" : "  (Medientasten: keine passende Tastatur angesteckt)");
+        wsprintfA(z, TX("Dr\xfc" "cken Sie eine Sondertaste -- die Liste springt zu ihr.%s", "Press a special key -- the list jumps to it.%s"),
+                  zustand.Tastaturen ? "" : TX("  (Medientasten: keine passende Tastatur angesteckt)", "  (media keys: no suitable keyboard plugged in)"));
     }
     SetDlgItemTextA(seite, ID_STATUS, z);
 }
@@ -209,7 +226,7 @@ waehlen (int i)
     char z[80];
     gewaehlt = i;
     SendDlgItemMessageA(seite, ID_LISTE, LB_SETCURSEL, (WPARAM)i, 0);
-    wsprintfA(z, "Belegung f\xfcr \"%s\":", ntu_sonder_tabelle[i].name);
+    wsprintfA(z, TX("Belegung f\xfcr \"%s\":", "Assignment for \"%s\":"), ntu_sonder_tabelle[i].name);
     SetDlgItemTextA(seite, ID_TASTE, z);
     wert_ins_feld(neu[i]);
 }
@@ -232,10 +249,10 @@ einrichten (void)
     for (j = 0; j < (int)N_AUSWAHL; j += 1) {
         SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)auswahl[j]);
     }
-    kind("BUTTON", "&Durchsuchen...", BS_PUSHBUTTON | WS_TABSTOP, 182, 167, 56, 14, ID_SUCHEN);
-    kind("STATIC", "Tasten mit + verbinden (strg+umschalt+esc), programm:<Befehl>, "
-                   "lauter, leiser, stumm, aus.", SS_LEFT, 8, 186, 230, 18, -1);
-    kind("BUTTON", "&Vorgabe", BS_PUSHBUTTON | WS_TABSTOP, 8, 206, 56, 14, ID_VORGABE);
+    kind("BUTTON", TX("&Durchsuchen...", "&Browse..."), BS_PUSHBUTTON | WS_TABSTOP, 182, 167, 56, 14, ID_SUCHEN);
+    kind("STATIC", TX("Tasten mit + verbinden (strg+umschalt+esc), programm:<Befehl>, "
+                   "lauter, leiser, stumm, aus.", "Join keys with + (strg+umschalt+esc), programm:<command>, lauter (louder), leiser (quieter), stumm (mute), aus (off)."), SS_LEFT, 8, 186, 230, 18, -1);
+    kind("BUTTON", TX("&Vorgabe", "&Default"), BS_PUSHBUTTON | WS_TABSTOP, 8, 206, 56, 14, ID_VORGABE);
 
     oeffnen();
     abfragen();
@@ -296,9 +313,9 @@ uebernehmen (void)
         if (belegung(i, neu[i], 1)) {
             lstrcpyA(gesetzt[i], neu[i]);
         } else {
-            wsprintfA(meldung, "\"%s\": \"%s\" ist keine g\xfcltige Belegung.\n\n"
+            wsprintfA(meldung, TX("\"%s\": \"%s\" ist keine g\xfcltige Belegung.\n\n"
                                "M\xf6glich: aus, lauter, leiser, stumm, programm:<Befehl>, "
-                               "oder Tasten mit + verbunden (strg+umschalt+esc, alt+f4, f13).",
+                               "oder Tasten mit + verbunden (strg+umschalt+esc, alt+f4, f13).", "\"%s\": \"%s\" is not a valid assignment.\n\nPossible: aus (off), lauter (louder), leiser (quieter), stumm (mute), programm:<command>, or keys joined with + (strg+umschalt+esc, alt+f4, f13)."),
                       ntu_sonder_tabelle[i].name, neu[i]);
             MessageBoxA(seite, meldung, S(T_R_SONDERTASTEN), MB_OK | MB_ICONEXCLAMATION);
             waehlen(i);
@@ -317,10 +334,10 @@ suchen (void)
     memset(&o, 0, sizeof(o));
     o.lStructSize = sizeof(o);
     o.hwndOwner   = seite;
-    o.lpstrFilter = "Programme\0*.exe;*.com;*.bat;*.cmd\0Alle Dateien\0*.*\0";
+    o.lpstrFilter = TX("Programme\0*.exe;*.com;*.bat;*.cmd\0Alle Dateien\0*.*\0", "Programs\0*.exe;*.com;*.bat;*.cmd\0All files\0*.*\0");
     o.lpstrFile   = datei;
     o.nMaxFile    = sizeof(datei);
-    o.lpstrTitle  = "Programm f\xfcr die Sondertaste";
+    o.lpstrTitle  = TX("Programm f\xfcr die Sondertaste", "Program for the special key");
     o.Flags       = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_PATHMUSTEXIST;
     if (GetOpenFileNameA(&o)) {
         char w[NTU_SONDER_TEXT];

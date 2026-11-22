@@ -24,6 +24,7 @@
 #include <windows.h>
 #include "auswurf.h"
 #include "auswurffenster.h"
+#include "sprache.h"
 
 #define WM_AW_ENDE      (WM_APP + 20)   /* wp: Ergebnis von usb_auswerfen_warten */
 #define WM_AW_TREIBER   (WM_APP + 21)   /* wp: 1 = Dateisystem war nicht abgemeldet */
@@ -189,12 +190,19 @@ balken (HDC dc, int x, int y, int b, int hoehe, DWORD takt, int voll)
 static void
 zeichnen (AUSWURF *a, HDC dc)
 {
-    static const char *schritte[4] = {
+    static const char *schritte_de[4] = {
         "Gepufferte Daten auf das Laufwerk schreiben",
         "Warten, bis kein Programm mehr darauf zugreift",
         "Dateisystem abmelden",
         "Letzte Lese- und Schreibvorg\xe4nge abwarten, Ger\xe4t anhalten",
     };
+    static const char *schritte_en[4] = {
+        "Write buffered data to the drive",
+        "Wait until no program is using it any more",
+        "Dismount the file system",
+        "Wait for the last reads and writes, stop the device",
+    };
+    const char **schritte = sprache_en() ? schritte_en : schritte_de;
     RECT     rc;
     HICON    ic;
     char     t[300];
@@ -225,12 +233,12 @@ zeichnen (AUSWURF *a, HDC dc)
 
     /*  Ueberschrift  */
     if (a->zustand == Z_FERTIG) {
-        wsprintfA(t, "%c: kann jetzt herausgezogen werden", a->lw);
+        wsprintfA(t, TX("%c: kann jetzt herausgezogen werden", "%c: can now be unplugged"), a->lw);
     } else if (a->zustand == Z_FEHLER) {
-        wsprintfA(t, "%c: noch NICHT herausziehen", a->lw);
-        if (a->warn) wsprintfA(t, "%c: angehalten -- mit Warnung", a->lw);
+        wsprintfA(t, TX("%c: noch NICHT herausziehen", "%c: do NOT unplug yet"), a->lw);
+        if (a->warn) wsprintfA(t, TX("%c: angehalten -- mit Warnung", "%c: stopped -- with a warning"), a->lw);
     } else {
-        wsprintfA(t, "USB-Laufwerk %c: wird sicher entfernt ...", a->lw);
+        wsprintfA(t, TX("USB-Laufwerk %c: wird sicher entfernt ...", "Safely removing USB drive %c: ..."), a->lw);
     }
     text(dc, 64, 14, BREITE - 80, 18, t, gFett, schwarz);
     if (a->name[0]) {
@@ -268,17 +276,23 @@ zeichnen (AUSWURF *a, HDC dc)
     y += 6;
     t[0] = '\0';
     if (a->zustand == Z_FERTIG) {
-        lstrcpynA(t, "Alle Daten sind geschrieben, das Dateisystem ist abgemeldet, und "
-                     "es laufen keine Lese- oder Schreibvorg\xe4nge mehr. Dieses Fenster "
-                     "schlie\xdft sich, sobald der Stick gezogen ist.", sizeof(t));
+        lstrcpynA(t, TX("Alle Daten sind geschrieben, das Dateisystem ist abgemeldet, und "
+                        "es laufen keine Lese- oder Schreibvorg\xe4nge mehr. Dieses Fenster "
+                        "schlie\xdft sich, sobald der Stick gezogen ist.",
+                        "All data has been written, the file system is dismounted and no "
+                        "reads or writes are running any more. This window closes as "
+                        "soon as the stick is unplugged."), sizeof(t));
     } else if (a->zustand == Z_FEHLER) {
         lstrcpynA(t, a->meldung, sizeof(t));
     } else if (s == AUSWURF_SCHRITT_BELEGT && a->sekunden >= 8) {
-        wsprintfA(t, "Das Laufwerk wird noch benutzt. Bitte Dateien, Programme und "
-                     "Explorer-Fenster schlie\xdf" "en, die auf %c: zugreifen -- es geht "
-                     "dann von selbst weiter. Noch NICHT herausziehen.", a->lw);
+        wsprintfA(t, TX("Das Laufwerk wird noch benutzt. Bitte Dateien, Programme und "
+                        "Explorer-Fenster schlie\xdf" "en, die auf %c: zugreifen -- es geht "
+                        "dann von selbst weiter. Noch NICHT herausziehen.",
+                        "The drive is still in use. Please close files, programs and "
+                        "Explorer windows that access %c: -- it then continues by "
+                        "itself. Do NOT unplug yet."), a->lw);
     } else {
-        lstrcpynA(t, "Bitte warten, noch NICHT herausziehen.", sizeof(t));
+        lstrcpynA(t, TX("Bitte warten, noch NICHT herausziehen.", "Please wait, do NOT unplug yet."), sizeof(t));
     }
     text(dc, 64, y, BREITE - 80, 54, t, gNormal,
          (a->zustand == Z_FEHLER || (s == AUSWURF_SCHRITT_BELEGT && a->sekunden >= 8))
@@ -298,10 +312,10 @@ knopf_setzen (AUSWURF *a)
         SetWindowTextA(a->knopf, "OK");
         EnableWindow(a->knopf, TRUE);
     } else if (a->abbruch) {
-        SetWindowTextA(a->knopf, "Wird abgebrochen ...");
+        SetWindowTextA(a->knopf, TX("Wird abgebrochen ...", "Cancelling ..."));
         EnableWindow(a->knopf, FALSE);
     } else {
-        SetWindowTextA(a->knopf, "Abbrechen");
+        SetWindowTextA(a->knopf, TX("Abbrechen", "Cancel"));
         /*  Abbrechen geht nur, solange noch nichts abgemeldet ist.  */
         EnableWindow(a->knopf, a->zustand == Z_LAEUFT && a->schritt <= AUSWURF_SCHRITT_BELEGT);
     }
@@ -313,9 +327,12 @@ fertig (AUSWURF *a, int warn)
     if (warn) {
         a->zustand = Z_FEHLER;
         a->warn    = 1;
-        wsprintfA(a->meldung, "Der Stick ist angehalten, aber das Dateisystem war nicht "
-                              "abgemeldet. Was ein Programm noch nicht gespeichert hatte, "
-                              "kann fehlen. Herausziehen ist jetzt m\xf6glich.");
+        lstrcpynA(a->meldung, TX("Der Stick ist angehalten, aber das Dateisystem war nicht "
+                                 "abgemeldet. Was ein Programm noch nicht gespeichert hatte, "
+                                 "kann fehlen. Herausziehen ist jetzt m\xf6glich.",
+                                 "The stick is stopped, but the file system was not "
+                                 "dismounted. Anything a program had not saved yet may be "
+                                 "missing. It can be unplugged now."), sizeof(a->meldung));
     } else {
         a->zustand = Z_FERTIG;
     }
@@ -337,7 +354,7 @@ fensterfunktion (HWND h, UINT msg, WPARAM wp, LPARAM lp)
         a = (AUSWURF *)((CREATESTRUCTA *)lp)->lpCreateParams;
         SetWindowLongA(h, GWL_USERDATA, (LONG)a);
         a->h = h;
-        a->knopf = CreateWindowExA(0, "BUTTON", "Abbrechen",
+        a->knopf = CreateWindowExA(0, "BUTTON", TX("Abbrechen", "Cancel"),
                                    WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
                                    BREITE - 120, ZEILE_KNOPF, 96, 24, h,
                                    (HMENU)ID_KNOPF, gInst, NULL);
@@ -398,8 +415,10 @@ fensterfunktion (HWND h, UINT msg, WPARAM wp, LPARAM lp)
             return 0;
         case AUSWURF_ABGEZOGEN:
             a->zustand = Z_FEHLER;
-            lstrcpynA(a->meldung, "Der Stick wurde gezogen, bevor alles abgeschlossen war. "
-                      "Was noch nicht geschrieben war, kann fehlen.", sizeof(a->meldung));
+            lstrcpynA(a->meldung, TX("Der Stick wurde gezogen, bevor alles abgeschlossen war. "
+                                     "Was noch nicht geschrieben war, kann fehlen.",
+                                     "The stick was unplugged before everything was finished. "
+                                     "Anything not yet written may be missing."), sizeof(a->meldung));
             break;
         default:
             a->zustand = Z_FEHLER;
@@ -496,7 +515,7 @@ auswurf_fenster_oeffnen (HINSTANCE inst, char lw)
     x = (GetSystemMetrics(SM_CXSCREEN) - BREITE) / 2;
     y = (GetSystemMetrics(SM_CYSCREEN) - HOEHE) / 3;
     if (!CreateWindowExA(WS_EX_TOPMOST | WS_EX_DLGMODALFRAME, "UsbAuswurfFenster",
-                         "USB-Ger\xe4t sicher entfernen",
+                         TX("USB-Ger\xe4t sicher entfernen", "Safely Remove USB Device"),
                          WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                          x, y, BREITE, HOEHE, NULL, NULL, inst, a)) {
         HeapFree(GetProcessHeap(), 0, a);
@@ -509,7 +528,7 @@ auswurf_fenster_oeffnen (HINSTANCE inst, char lw)
     if (f == NULL) {
         a->faden_laeuft = 0;
         a->zustand = Z_FEHLER;
-        lstrcpynA(a->meldung, "Interner Fehler: kein Faden.", sizeof(a->meldung));
+        lstrcpynA(a->meldung, TX("Interner Fehler: kein Faden.", "Internal error: no thread."), sizeof(a->meldung));
         knopf_setzen(a);
     } else {
         CloseHandle(f);

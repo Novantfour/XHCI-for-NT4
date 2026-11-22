@@ -36,6 +36,7 @@
  */
 
 #include <windows.h>
+#include "sprache.h"
 #include "ntbasis.h"
 #include "auswurf.h"
 #include "../ober/ntusbgen.h"
@@ -116,7 +117,7 @@ rufe (HANDLE h, DWORD code, void *ein, DWORD einlen)
 
     if (!DeviceIoControl(h, code, ein, einlen, puffer, sizeof(puffer),
                          &got, NULL) || got < sizeof(NTUG_ERGEBNIS)) {
-        printf("  Aufruf gescheitert (Fehler %lu)\n", GetLastError());
+        printf(TX("  Aufruf gescheitert (Fehler %lu)\n", "  call failed (error %lu)\n"), GetLastError());
         return 0;
     }
 
@@ -127,23 +128,23 @@ static const char *
 klasse (unsigned char k)
 {
     switch (k) {
-        case 0x00: return "(je Schnittstelle)";
+        case 0x00: return TX("(je Schnittstelle)", "(per interface)");
         case 0x01: return "Audio";
-        case 0x02: return "Kommunikation";
+        case 0x02: return TX("Kommunikation", "Communications");
         case 0x03: return "HID";
-        case 0x05: return "Physikalisch";
-        case 0x06: return "Bild (Scanner/Kamera)";
-        case 0x07: return "Drucker";
-        case 0x08: return "Massenspeicher";
+        case 0x05: return TX("Physikalisch", "Physical");
+        case 0x06: return TX("Bild (Scanner/Kamera)", "Image (scanner/camera)");
+        case 0x07: return TX("Drucker", "Printer");
+        case 0x08: return TX("Massenspeicher", "Mass storage");
         case 0x09: return "Hub";
-        case 0x0A: return "CDC-Daten";
-        case 0x0B: return "Chipkarte";
+        case 0x0A: return TX("CDC-Daten", "CDC data");
+        case 0x0B: return TX("Chipkarte", "Smart card");
         case 0x0E: return "Video";
-        case 0xDC: return "Diagnose";
-        case 0xE0: return "Funk";
-        case 0xEF: return "Verschiedenes";
-        case 0xFE: return "Anwendungsspezifisch";
-        case 0xFF: return "Herstellereigen";
+        case 0xDC: return TX("Diagnose", "Diagnostic");
+        case 0xE0: return TX("Funk", "Wireless");
+        case 0xEF: return TX("Verschiedenes", "Miscellaneous");
+        case 0xFE: return TX("Anwendungsspezifisch", "Application specific");
+        case 0xFF: return TX("Herstellereigen", "Vendor specific");
         default:   return "?";
     }
 }
@@ -202,8 +203,8 @@ liste (void)
 {
     int n, gefunden = 0;
 
-    printf("\n  nr  hst:prd    if  klasse                  geschw  "
-           "ep  produkt\n");
+    printf(TX("\n  nr  hst:prd    if  klasse                  geschw  "
+           "ep  produkt\n", "\n  no  vid:pid    if  class                   speed   ep  product\n"));
     printf("  -----------------------------------------------------------"
            "-----------\n");
 
@@ -228,9 +229,9 @@ liste (void)
     }
 
     if (gefunden == 0) {
-        printf("  keine.  Tastatur und Maus erscheinen hier nicht -- die\n"
+        printf(TX("  keine.  Tastatur und Maus erscheinen hier nicht -- die\n"
                "  gehen an kbdclass und mouclass.  Alles andere, was\n"
-               "  steckt, sollte hier stehen.\n");
+               "  steckt, sollte hier stehen.\n", "  none.  Keyboard and mouse do not appear here -- they\n  go to kbdclass and mouclass.  Everything else that\n  is plugged in should be listed here.\n"));
     }
 
     printf("\n");
@@ -250,31 +251,33 @@ ausfuehrlich (HANDLE h)
     unsigned       k;
 
     if (!info_holen(h, &i)) {
-        printf("  INFO nicht lesbar.\n");
+        printf(TX("  INFO nicht lesbar.\n", "  INFO not readable.\n"));
         return;
     }
 
-    printf("\n  Geraet    %04x:%04x  Ausgabe %x.%02x\n",
+    printf(TX("\n  Geraet    %04x:%04x  Ausgabe %x.%02x\n", "\n  Device    %04x:%04x  release %x.%02x\n"),
            i.Hersteller, i.Produkt, i.Ausgabe >> 8, i.Ausgabe & 0xFF);
-    printf("  Hersteller  %s\n", i.HerstellerText[0] ? i.HerstellerText : "-");
-    printf("  Produkt     %s\n", i.ProduktText[0] ? i.ProduktText : "-");
-    printf("  Seriennr.   %s\n", i.Seriennummer[0] ? i.Seriennummer : "-");
-    printf("  Geraeteklasse   %02x/%02x/%02x  %s\n", i.GeraetKlasse,
+    printf(TX("  Hersteller  %s\n", "  Vendor      %s\n"), i.HerstellerText[0] ? i.HerstellerText : "-");
+    printf(TX("  Produkt     %s\n", "  Product     %s\n"), i.ProduktText[0] ? i.ProduktText : "-");
+    printf(TX("  Seriennr.   %s\n", "  Serial no.  %s\n"), i.Seriennummer[0] ? i.Seriennummer : "-");
+    printf(TX("  Geraeteklasse   %02x/%02x/%02x  %s\n", "  Device class    %02x/%02x/%02x  %s\n"), i.GeraetKlasse,
            i.GeraetUnter, i.GeraetProtokoll, klasse(i.GeraetKlasse));
-    printf("  Schnittstelle   %u, Alternative %u, %02x/%02x/%02x  %s\n",
+    printf(TX("  Schnittstelle   %u, Alternative %u, %02x/%02x/%02x  %s\n", "  Interface       %u, alternate %u, %02x/%02x/%02x  %s\n"),
            i.IfNummer, i.IfAlternative, i.IfKlasse, i.IfUnter,
            i.IfProtokoll, klasse(i.IfKlasse));
-    printf("  Bus         Adresse %u, Buchse %u, Tiefe %u, %s\n",
+    printf(TX("  Bus         Adresse %u, Buchse %u, Tiefe %u, %s\n", "  Bus         address %u, port %u, depth %u, %s\n"),
            i.Adresse, i.Anschluss, i.Tiefe, geschw(i.Geschwindigkeit));
 
-    printf("\n  Endpunkte (%u)\n", i.AnzahlEp);
+    printf(TX("\n  Endpunkte (%u)\n", "\n  Endpoints (%u)\n"), i.AnzahlEp);
 
     for (k = 0; k < i.AnzahlEp; k += 1) {
 
-        static const char *art[] = { "Steuer", "isochron", "Bulk", "Interrupt" };
+        static const char *art_de[] = { "Steuer", "isochron", "Bulk", "Interrupt" };
+        static const char *art_en[] = { "Control", "Isochr.", "Bulk", "Interrupt" };
+        const char **art = sprache_en() ? art_en : art_de;
         NTUG_ENDPUNKT     *p = &i.Ep[k];
 
-        printf("    %02x  %-3s %-9s  %4u Byte  Intervall %u\n",
+        printf(TX("    %02x  %-3s %-9s  %4u Byte  Intervall %u\n", "    %02x  %-3s %-9s  %4u bytes interval %u\n"),
                p->Adresse, (p->Adresse & 0x80) ? "IN" : "OUT",
                art[p->Art & 3], p->MaxPaket, p->Intervall);
     }
@@ -289,10 +292,10 @@ ausfuehrlich (HANDLE h)
     e = rufe(h, IOCTL_NTUG_DESKRIPTOR, &q, sizeof(q));
 
     if (e != 0 && e->Fehler == 0) {
-        printf("\n  Konfigurationsdeskriptor (%lu Byte)\n", e->Laenge);
+        printf(TX("\n  Konfigurationsdeskriptor (%lu Byte)\n", "\n  Configuration descriptor (%lu bytes)\n"), e->Laenge);
         hexzeilen((unsigned char *)(e + 1), e->Laenge);
     } else if (e != 0) {
-        printf("\n  Konfigurationsdeskriptor: USB-Fehler %ld\n", e->Fehler);
+        printf(TX("\n  Konfigurationsdeskriptor: USB-Fehler %ld\n", "\n  Configuration descriptor: USB error %ld\n"), e->Fehler);
     }
 
     printf("\n");
@@ -314,16 +317,16 @@ hid (HANDLE h)
     }
 
     if (e->Fehler != 0) {
-        printf("\n  HID-Berichtsdeskriptor: USB-Fehler %ld\n"
-               "  (Ist das ueberhaupt eine HID-Schnittstelle?)\n\n",
+        printf(TX("\n  HID-Berichtsdeskriptor: USB-Fehler %ld\n"
+               "  (Ist das ueberhaupt eine HID-Schnittstelle?)\n\n", "\n  HID report descriptor: USB error %ld\n  (Is this a HID interface at all?)\n\n"),
                e->Fehler);
         return;
     }
 
-    printf("\n  HID-Berichtsdeskriptor (%lu Byte)\n"
+    printf(TX("\n  HID-Berichtsdeskriptor (%lu Byte)\n"
            "  Hier steht, welches Bit welcher Knopf und welche Achse ist.\n"
            "  Ein Joysticktreiber liest ihn einmal und deutet danach jeden\n"
-           "  Bericht von LESEN.\n\n", e->Laenge);
+           "  Bericht von LESEN.\n\n", "\n  HID report descriptor (%lu bytes)\n  It says which bit is which button and which axis.\n  A joystick driver reads it once and then interprets every\n  report from LESEN (read).\n\n"), e->Laenge);
     hexzeilen((unsigned char *)(e + 1), e->Laenge);
     printf("\n");
 }
@@ -333,7 +336,7 @@ lesen (HANDLE h, unsigned char ep, int anzahl)
 {
     int k;
 
-    printf("\n  Lese %d Berichte von Endpunkt %02x (je bis 2 s).\n\n",
+    printf(TX("\n  Lese %d Berichte von Endpunkt %02x (je bis 2 s).\n\n", "\n  Reading %d reports from endpoint %02x (up to 2 s each).\n\n"),
            anzahl, ep);
 
     for (k = 0; k < anzahl; k += 1) {
@@ -353,17 +356,17 @@ lesen (HANDLE h, unsigned char ep, int anzahl)
         }
 
         if (e->Fehler == NTUG_FEHLER_ZEIT) {
-            printf("  [%2d] nichts -- Zeitlimit\n", k);
+            printf(TX("  [%2d] nichts -- Zeitlimit\n", "  [%2d] nothing -- timeout\n"), k);
             continue;
         }
 
         if (e->Fehler == NTUG_FEHLER_WEG) {
-            printf("  [%2d] Geraet abgezogen\n", k);
+            printf(TX("  [%2d] Geraet abgezogen\n", "  [%2d] device unplugged\n"), k);
             return;
         }
 
         if (e->Fehler != 0 && e->Fehler != NTUG_FEHLER_KURZ) {
-            printf("  [%2d] USB-Fehler %ld\n", k, e->Fehler);
+            printf(TX("  [%2d] USB-Fehler %ld\n", "  [%2d] USB error %ld\n"), k, e->Fehler);
             continue;
         }
 
@@ -376,7 +379,7 @@ lesen (HANDLE h, unsigned char ep, int anzahl)
              *  Zeitueberschreitung fuer ein Kurzpaket, ohne dass man es
              *  sehen konnte.  */
 
-            printf("  [%2d] %2lu Byte (usb %ld): ", k, e->Laenge, e->Fehler);
+            printf(TX("  [%2d] %2lu Byte (usb %ld): ", "  [%2d] %2lu bytes (usb %ld): "), k, e->Laenge, e->Fehler);
 
             for (i = 0; i < e->Laenge && i < 32; i += 1) {
                 printf("%02x ", p[i]);
@@ -400,7 +403,7 @@ steuer (HANDLE h, int argc, char **argv, int ab)
     unsigned long  n = 0;
 
     if (argc < ab + 5) {
-        printf("  usbgeraet N steuer RT RQ WV WI WL [-x bytes]  (alles hex)\n");
+        printf(TX("  usbgeraet N steuer RT RQ WV WI WL [-x bytes]  (alles hex)\n", "  usbgeraet N steuer RT RQ WV WI WL [-x bytes]  (all hex)\n"));
         return;
     }
 
@@ -421,7 +424,7 @@ steuer (HANDLE h, int argc, char **argv, int ab)
     }
 
     if ((q.s.bmRequestType & 0x80) == 0 && q.s.wLength != n) {
-        printf("  OUT: wLength %u, aber %lu Datenbytes (-x) angegeben.\n",
+        printf(TX("  OUT: wLength %u, aber %lu Datenbytes (-x) angegeben.\n", "  OUT: wLength %u, but %lu data bytes (-x) given.\n"),
                q.s.wLength, n);
         return;
     }
@@ -429,7 +432,7 @@ steuer (HANDLE h, int argc, char **argv, int ab)
     /*  IN mit uebergrossem wLength wuerde den Treiber ueber den Puffer hinaus
      *  lesen lassen -- auf die Puffergroesse begrenzen.  */
     if ((q.s.bmRequestType & 0x80) != 0 && q.s.wLength > sizeof(q.d)) {
-        printf("  IN: wLength %u ist zu gross (hoechstens %u).\n",
+        printf(TX("  IN: wLength %u ist zu gross (hoechstens %u).\n", "  IN: wLength %u is too large (at most %u).\n"),
                q.s.wLength, (unsigned)sizeof(q.d));
         return;
     }
@@ -437,7 +440,7 @@ steuer (HANDLE h, int argc, char **argv, int ab)
     e = rufe(h, IOCTL_NTUG_STEUER, &q, sizeof(q.s) + n);
 
     if (e != 0) {
-        printf("\n  USB-Fehler %ld, %lu Byte\n", e->Fehler, e->Laenge);
+        printf(TX("\n  USB-Fehler %ld, %lu Byte\n", "\n  USB error %ld, %lu bytes\n"), e->Fehler, e->Laenge);
         hexzeilen((unsigned char *)(e + 1), e->Laenge);
         printf("\n");
     }
@@ -467,7 +470,7 @@ roh_schreiben (HANDLE h, unsigned char ep, int argc, char **argv, int ab)
     e = rufe(h, IOCTL_NTUG_SCHREIBEN, q, sizeof(NTUG_DATEN) + n);
 
     if (e != 0) {
-        printf("\n  %lu Byte an Endpunkt %02x geschrieben (usb %ld)\n\n",
+        printf(TX("\n  %lu Byte an Endpunkt %02x geschrieben (usb %ld)\n\n", "\n  %lu bytes written to endpoint %02x (usb %ld)\n\n"),
                e->Laenge, ep, e->Fehler);
     }
 }
@@ -495,7 +498,7 @@ schreiben (HANDLE h, unsigned char ep, const char *text)
     e = rufe(h, IOCTL_NTUG_SCHREIBEN, q, sizeof(NTUG_DATEN) + n + 2);
 
     if (e != 0) {
-        printf("\n  %lu Byte an Endpunkt %02x geschrieben (usb %ld)\n\n",
+        printf(TX("\n  %lu Byte an Endpunkt %02x geschrieben (usb %ld)\n\n", "\n  %lu bytes written to endpoint %02x (usb %ld)\n\n"),
                e->Laenge, ep, e->Fehler);
     }
 }
@@ -515,7 +518,7 @@ iso (HANDLE h, unsigned char ep, unsigned long n, unsigned long l)
     int               lesen = (ep & 0x80) != 0;
 
     if (n == 0 || n > NTUG_MAX_ISO_RAHMEN) {
-        printf("  1 bis %d Rahmen\n", NTUG_MAX_ISO_RAHMEN);
+        printf(TX("  1 bis %d Rahmen\n", "  1 to %d frames\n"), NTUG_MAX_ISO_RAHMEN);
         return;
     }
 
@@ -550,16 +553,16 @@ iso (HANDLE h, unsigned char ep, unsigned long n, unsigned long l)
     a   = (NTUG_ISO_ANTWORT *)(e + 1);
     ist = (unsigned long *)(a + 1);
 
-    printf("\n  isochron %s, Endpunkt %02x: %lu Rahmen, Schrittweite %lu, "
-           "%lu Byte gesamt (usb %ld)\n",
+    printf(TX("\n  isochron %s, Endpunkt %02x: %lu Rahmen, Schrittweite %lu, "
+           "%lu Byte gesamt (usb %ld)\n", "\n  isochronous %s, endpoint %02x: %lu frames, step %lu, %lu bytes total (usb %ld)\n"),
            lesen ? "IN" : "OUT", ep, a->Rahmen, a->RahmenLaenge,
            e->Laenge, e->Fehler);
 
     if (a->Geschaetzt) {
-        printf("  (Laengen GESCHAETZT: OHCI meldet bei OUT normgemaess 0)\n");
+        printf(TX("  (Laengen GESCHAETZT: OHCI meldet bei OUT normgemaess 0)\n", "  (lengths ESTIMATED: OHCI reports 0 for OUT as per the spec)\n"));
     }
 
-    printf("  Laengen je Rahmen:");
+    printf(TX("  Laengen je Rahmen:", "  lengths per frame:"));
 
     for (k = 0; k < a->Rahmen && k < 32; k += 1) {
         printf(" %lu", ist[k]);
@@ -608,7 +611,7 @@ bot_befehl (HANDLE h, unsigned char aus, unsigned char ein, unsigned long tag,
 
     e = rufe(h, IOCTL_NTUG_SCHREIBEN, q, sizeof(q));
     if (e == 0 || e->Fehler != 0) {
-        printf("  CBW bei LBA %lu: usb %ld\n", lba, e ? e->Fehler : -1L);
+        printf(TX("  CBW bei LBA %lu: usb %ld\n", "  CBW at LBA %lu: usb %ld\n"), lba, e ? e->Fehler : -1L);
         return 0;
     }
 
@@ -629,7 +632,7 @@ bot_befehl (HANDLE h, unsigned char aus, unsigned char ein, unsigned long tag,
         e = rufe(h, IOCTL_NTUG_LESEN, &r, sizeof(r));
         if (e == 0 || (e->Fehler != 0 && e->Fehler != NTUG_FEHLER_KURZ) ||
             e->Laenge == 0) {
-            printf("  Daten bei LBA %lu: usb %ld, %lu Byte\n", lba,
+            printf(TX("  Daten bei LBA %lu: usb %ld, %lu Byte\n", "  data at LBA %lu: usb %ld, %lu bytes\n"), lba,
                    e ? e->Fehler : -1L, e ? e->Laenge : 0);
             return 0;
         }
@@ -654,7 +657,7 @@ bot_befehl (HANDLE h, unsigned char aus, unsigned char ein, unsigned long tag,
             unsigned char *w = (unsigned char *)(e + 1);
             if (w[0] != 'U' || w[1] != 'S' || w[2] != 'B' || w[3] != 'S' ||
                 w[12] != 0) {
-                printf("  CSW bei LBA %lu: Status %u\n", lba, w[12]);
+                printf(TX("  CSW bei LBA %lu: Status %u\n", "  CSW at LBA %lu: status %u\n"), lba, w[12]);
                 return 0;
             }
             return 1;
@@ -664,7 +667,7 @@ bot_befehl (HANDLE h, unsigned char aus, unsigned char ein, unsigned long tag,
         }
     }
 
-    printf("  CSW bei LBA %lu fehlt (usb %ld)\n", lba, e ? e->Fehler : -1L);
+    printf(TX("  CSW bei LBA %lu fehlt (usb %ld)\n", "  CSW at LBA %lu missing (usb %ld)\n"), lba, e ? e->Fehler : -1L);
     return 0;
 }
 
@@ -677,7 +680,7 @@ lesetest (HANDLE h, unsigned long mb)
     static unsigned char puffer[65536];
 
     if (!info_holen(h, &i) || i.IfKlasse != 0x08 || i.IfProtokoll != 0x50) {
-        printf("  Kein Massenspeicher mit Bulk-Only (08/xx/50).\n");
+        printf(TX("  Kein Massenspeicher mit Bulk-Only (08/xx/50).\n", "  No bulk-only mass storage device (08/xx/50).\n"));
         return;
     }
 
@@ -690,7 +693,7 @@ lesetest (HANDLE h, unsigned long mb)
 
     gesamt = mb * 2048;                 /* Sektoren */
 
-    printf("\n  Lesetest: %lu MB ueber Bulk-Only, Endpunkte %02x/%02x, %s\n",
+    printf(TX("\n  Lesetest: %lu MB ueber Bulk-Only, Endpunkte %02x/%02x, %s\n", "\n  Read test: %lu MB via bulk-only, endpoints %02x/%02x, %s\n"),
            mb, aus, ein, geschw(i.Geschwindigkeit));
 
     t0 = GetTickCount();
@@ -700,7 +703,7 @@ lesetest (HANDLE h, unsigned long mb)
         unsigned long gelesen = 0, s;
 
         if (!bot_befehl(h, aus, ein, lba + 1, lba, bloecke, puffer, &gelesen)) {
-            printf("  abgebrochen bei LBA %lu\n", lba);
+            printf(TX("  abgebrochen bei LBA %lu\n", "  aborted at LBA %lu\n"), lba);
             return;
         }
 
@@ -715,7 +718,7 @@ lesetest (HANDLE h, unsigned long mb)
             if (ist != soll || x != (soll ^ 0xA5A5A5A5ul) ||
                 p[4] != 'N' || p[9] != 'B') {
                 if (fehler < 5) {
-                    printf("  Sektor %lu: traegt %lu\n", soll, ist);
+                    printf(TX("  Sektor %lu: traegt %lu\n", "  sector %lu: contains %lu\n"), soll, ist);
                 }
                 fehler += 1;
             }
@@ -725,10 +728,10 @@ lesetest (HANDLE h, unsigned long mb)
     t1 = GetTickCount();
     ms = (t1 - t0) ? (t1 - t0) : 1;
 
-    printf("  %lu Sektoren gelesen in %lu ms  =  %lu kB/s\n", gesamt, ms,
+    printf(TX("  %lu Sektoren gelesen in %lu ms  =  %lu kB/s\n", "  %lu sectors read in %lu ms  =  %lu kB/s\n"), gesamt, ms,
            (gesamt / 2) * 1000 / ms);
-    printf("  falsche Sektoren: %lu%s\n\n", fehler,
-           fehler ? "" : "   -- jeder Sektor traegt seine Nummer");
+    printf(TX("  falsche Sektoren: %lu%s\n\n", "  wrong sectors: %lu%s\n\n"), fehler,
+           fehler ? "" : TX("   -- jeder Sektor traegt seine Nummer", "   -- every sector contains its number"));
 }
 
 
@@ -760,8 +763,8 @@ auswerfen (const char *lw)
         printf("\n  %s\n\n", m);
         return 1;
     }
-    printf("\n  %c: kann jetzt herausgezogen werden -- alles geschrieben, Dateisystem\n"
-           "  abgemeldet, keine Lese- und Schreibauftraege mehr.\n\n", lw[0]);
+    printf(TX("\n  %c: kann jetzt herausgezogen werden -- alles geschrieben, Dateisystem\n"
+           "  abgemeldet, keine Lese- und Schreibauftraege mehr.\n\n", "\n  %c: can now be unplugged -- everything written, file system\n  dismounted, no more read or write requests.\n\n"), lw[0]);
     return 0;
 }
 
@@ -774,7 +777,7 @@ usbg_main (int argc, char **argv)
     HANDLE h;
     int    n;
 
-    printf("\nusbgeraet -- bereitgestellte USB-Geraete\n");
+    printf(TX("\nusbgeraet -- bereitgestellte USB-Geraete\n", "\nusbgeraet -- USB devices provided by the driver\n"));
 
     if (argc < 2) {
         liste();
@@ -793,14 +796,14 @@ usbg_main (int argc, char **argv)
         }
         n = atoi(argv[1]);
         if (!gueltig || n < 0 || n > 255) {
-            printf("\n  Ungueltige Geraetenummer: %s\n\n", argv[1]);
+            printf(TX("\n  Ungueltige Geraetenummer: %s\n\n", "\n  Invalid device number: %s\n\n"), argv[1]);
             return 1;
         }
     }
     h = oeffnen(n);
 
     if (h == INVALID_HANDLE_VALUE) {
-        printf("\n  \\\\.\\UsbDev%d gibt es nicht.\n\n", n);
+        printf(TX("\n  \\\\.\\UsbDev%d gibt es nicht.\n\n", "\n  \\\\.\\UsbDev%d does not exist.\n\n"), n);
         return 1;
     }
 
@@ -843,7 +846,7 @@ usbg_main (int argc, char **argv)
         NTUG_ERGEBNIS *e   = rufe(h, IOCTL_NTUG_ALTERNATIVE, &alt, 1);
 
         if (e != 0) {
-            printf("\n  Alternative %u gewaehlt (usb %ld)\n\n", alt, e->Fehler);
+            printf(TX("\n  Alternative %u gewaehlt (usb %ld)\n\n", "\n  alternate setting %u selected (usb %ld)\n\n"), alt, e->Fehler);
         }
 
     } else if (strcmp(argv[2], "iso") == 0 && argc > 4) {
@@ -862,14 +865,14 @@ usbg_main (int argc, char **argv)
         NTUG_ERGEBNIS *e  = rufe(h, IOCTL_NTUG_STALL_WEG, &ep, 1);
 
         if (e != 0) {
-            printf("\n  Sperre an Endpunkt %02x aufgehoben (usb %ld)\n\n",
+            printf(TX("\n  Sperre an Endpunkt %02x aufgehoben (usb %ld)\n\n", "\n  stall on endpoint %02x cleared (usb %ld)\n\n"),
                    ep, e->Fehler);
         }
 
     } else if (strcmp(argv[2], "steuer") == 0) {
         steuer(h, argc, argv, 3);
     } else {
-        printf("  unbekannt: %s\n", argv[2]);
+        printf(TX("  unbekannt: %s\n", "  unknown: %s\n"), argv[2]);
     }
 
     CloseHandle(h);

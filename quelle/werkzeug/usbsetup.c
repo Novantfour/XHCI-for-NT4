@@ -72,18 +72,29 @@ static HFONT     schrift, fett, fest;
 
 static const char *arten[5]   = { "usbnt", "uhci", "ohci", "ehci", "xhci" };
 static const char *dienste[5] = { "usbnt", "uhcint", "ohcint", "ehcint", "xhcint" };
-static const char *art_text[5] = {
+static const char *art_text_de[5] = {
     "USBNT -- alle Controller (empfohlen)",
     "UHCINT -- nur UHCI (USB 1.1, Intel/VIA)",
     "OHCINT -- nur OHCI (USB 1.1, andere)",
     "EHCINT -- nur EHCI (USB 2.0)",
     "XHCINT -- nur xHCI (USB 3.0)"
 };
+static const char *art_text_en[5] = {
+    "USBNT -- all controllers (recommended)",
+    "UHCINT -- UHCI only (USB 1.1, Intel/VIA)",
+    "OHCINT -- OHCI only (USB 1.1, others)",
+    "EHCINT -- EHCI only (USB 2.0)",
+    "XHCINT -- xHCI only (USB 3.0)"
+};
 
 /*  Maustasten: angezeigter Text, Belegung fuer USBINST.  */
-static const char *tasten_text[7] = {
+static const char *tasten_text_de[7] = {
     "Zur\xfc" "ck (Alt+Links)", "Vorw\xe4rts (Alt+Rechts)", "Mittlere Maustaste",
     "Doppelklick", "Kopieren (Strg+C)", "Einf\xfcgen (Strg+V)", "Aus"
+};
+static const char *tasten_text_en[7] = {
+    "Back (Alt+Left)", "Forward (Alt+Right)", "Middle button",
+    "Double-click", "Copy (Ctrl+C)", "Paste (Ctrl+V)", "Off"
 };
 static const char *tasten_wert[7] = {
     "alt+links", "alt+rechts", "mitte", "doppelklick", "strg+c", "strg+v", "aus"
@@ -164,7 +175,7 @@ usbinst (const char *argumente)
     sa.lpSecurityDescriptor = NULL;
     sa.bInheritHandle       = TRUE;
     if (!CreatePipe(&lesen, &schreiben, &sa, 0)) {
-        text_senden("  (Pipe laesst sich nicht anlegen)\r\n");
+        text_senden(TX("  (Pipe laesst sich nicht anlegen)\r\n", "  (cannot create pipe)\r\n"));
         return -1;
     }
     SetHandleInformation(lesen, HANDLE_FLAG_INHERIT, 0);
@@ -179,8 +190,10 @@ usbinst (const char *argumente)
 
     if (!CreateProcessA(NULL, zeile, NULL, NULL, TRUE, DETACHED_PROCESS,
                         NULL, ordner, &si, &pi)) {
-        wsprintfA(aus, "  USBINST.EXE startet nicht (Fehler %lu) -- liegt es neben "
-                       "USBSETUP.EXE?\r\n", GetLastError());
+        wsprintfA(aus, TX("  USBINST.EXE startet nicht (Fehler %lu) -- liegt es neben "
+                          "USBSETUP.EXE?\r\n",
+                          "  USBINST.EXE does not start (error %lu) -- is it next to "
+                          "USBSETUP.EXE?\r\n"), GetLastError());
         text_senden(aus);
         CloseHandle(lesen);
         CloseHandle(schreiben);
@@ -273,15 +286,15 @@ xhci_schritt (int art, int setzen)
     wsprintfA(schl, "SYSTEM\\CurrentControlSet\\Services\\%s\\Parameters", dienste[art]);
     if (RegCreateKeyExA(HKEY_LOCAL_MACHINE, schl, 0, NULL, 0, KEY_ALL_ACCESS,
                         NULL, &k, NULL) != ERROR_SUCCESS) {
-        text_senden("  Parameters nicht beschreibbar\r\n");
+        text_senden(TX("  Parameters nicht beschreibbar\r\n", "  Parameters key not writable\r\n"));
         return;
     }
     if (setzen) {
         RegSetValueExA(k, "XhciSchritt", 0, REG_DWORD, (const BYTE *)&null, sizeof(null));
-        wsprintfA(aus, "\r\n  %s: XhciSchritt = 0 (Intel-Schrittmodus aus, f\xfcr VirtualBox USB 3.0)\r\n",
+        wsprintfA(aus, TX("\r\n  %s: XhciSchritt = 0 (Intel-Schrittmodus aus, f\xfcr VirtualBox USB 3.0)\r\n", "\r\n  %s: XhciSchritt = 0 (Intel step mode off, for VirtualBox USB 3.0)\r\n"),
                   dienste[art]);
     } else if (RegDeleteValueA(k, "XhciSchritt") == ERROR_SUCCESS) {
-        wsprintfA(aus, "\r\n  %s: XhciSchritt entfernt (wieder Vorgabe)\r\n", dienste[art]);
+        wsprintfA(aus, TX("\r\n  %s: XhciSchritt entfernt (wieder Vorgabe)\r\n", "\r\n  %s: XhciSchritt removed (default again)\r\n"), dienste[art]);
     } else {
         aus[0] = '\0';
     }
@@ -385,9 +398,9 @@ pkind (HWND e, const char *klasse, const char *text, DWORD stil, int x, int y, i
 static int
 pruefen_zeigen (void)
 {
-    static const char *art_name[][2] = {
-        { "maus", "Maustreiber" }, { "autostart", "Autostart" },
-        { "usb", "USB-Treiber" }, { "ps2", "PS/2" }, { 0, 0 } };
+    static const char *art_name[][3] = {
+        { "maus", "Maustreiber", "Mouse driver" }, { "autostart", "Autostart", "Startup" },
+        { "usb", "USB-Treiber", "USB driver" }, { "ps2", "PS/2", "PS/2" }, { 0, 0, 0 } };
     WNDCLASSA k;
     MSG       msg;
     RECT      r;
@@ -405,13 +418,16 @@ pruefen_zeigen (void)
     if (h > 470) h = 470;
     GetWindowRect(fenster, &r);
     pruef_fenster = CreateWindowExA(WS_EX_DLGMODALFRAME, "UsbSetupPruefen",
-                                    "Vor dem Einrichten gefunden",
+                                    TX("Vor dem Einrichten gefunden", "Found before installing"),
                                     WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
                                     r.left + 20, r.top + 20, 560, h, fenster, NULL, inst, NULL);
-    pkind(pruef_fenster, "STATIC",
+    pkind(pruef_fenster, "STATIC", TX(
           "Diese Treiber und Programme vertragen sich nicht gut mit dem USB-Treiber.\n"
           "Angehakte werden abgeschaltet -- ihr alter Zustand wird gesichert, und\n"
           "\"Entfernen\" stellt ihn wieder her.  Wirkt ab dem n\xe4" "chsten Start.",
+          "These drivers and programs do not get along well with the USB driver.\n"
+          "Checked ones are disabled -- their previous state is saved, and\n"
+          "\"Remove\" restores it.  Takes effect at the next start."),
           SS_LEFT, 12, 10, 530, 48, -1);
     y = 64;
     for (i = 0; i < n_funde && y < h - 90; i += 1) {
@@ -419,20 +435,21 @@ pruefen_zeigen (void)
         const char *an = funde[i].art;
         int j;
         for (j = 0; art_name[j][0] != 0; j += 1) {
-            if (lstrcmpA(art_name[j][0], funde[i].art) == 0) { an = art_name[j][1]; break; }
+            if (lstrcmpA(art_name[j][0], funde[i].art) == 0) { an = art_name[j][sprache_en() ? 2 : 1]; break; }
         }
         wsprintfA(z, "%s: %s", an, funde[i].text);
         pkind(pruef_fenster, "BUTTON", z, BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,
               16, y, 520, 34, 500 + i);
         CheckDlgButton(pruef_fenster, 500 + i, funde[i].an ? BST_CHECKED : BST_UNCHECKED);
         if (lstrcmpA(funde[i].art, "ps2") == 0) {
-            pkind(pruef_fenster, "STATIC", "    Nur abschalten, wenn weder PS/2-Tastatur noch "
-                  "PS/2-Maus gebraucht wird.", SS_LEFT, 32, y + 32, 500, 14, -1);
+            pkind(pruef_fenster, "STATIC", TX("    Nur abschalten, wenn weder PS/2-Tastatur noch "
+                  "PS/2-Maus gebraucht wird.", "    Only disable if neither a PS/2 keyboard nor a "
+                  "PS/2 mouse is needed."), SS_LEFT, 32, y + 32, 500, 14, -1);
             y += 14;
         }
         y += 40;
     }
-    pkind(pruef_fenster, "BUTTON", "&Weiter", BS_DEFPUSHBUTTON | WS_TABSTOP, 300, h - 70, 110, 26, IDOK);
+    pkind(pruef_fenster, "BUTTON", TX("&Weiter", "&Next"), BS_DEFPUSHBUTTON | WS_TABSTOP, 300, h - 70, 110, 26, IDOK);
     pkind(pruef_fenster, "BUTTON", S(T_I_ABBRECHEN), BS_PUSHBUTTON | WS_TABSTOP, 420, h - 70, 110, 26, IDCANCEL);
 
     EnableWindow(fenster, FALSE);
@@ -478,7 +495,7 @@ starten (int aktion)
     SetCursor(LoadCursorA(NULL, IDC_WAIT));
     h = CreateThread(NULL, 0, arbeiter, NULL, 0, &id);
     if (h == NULL) {
-        anhaengen("\r\n  Arbeitsfaden startet nicht.\r\n");
+        anhaengen(TX("\r\n  Arbeitsfaden startet nicht.\r\n", "\r\n  Worker thread does not start.\r\n"));
         knoepfe(TRUE);
     } else {
         CloseHandle(h);
@@ -500,10 +517,11 @@ aufbauen (void)
     HWND c;
     int  k;
 
-    c = kind("STATIC", "FreeBSD-USB f\xfcr Windows NT 4.0", SS_LEFT, 12, 10, 400, 20, -1);
+    c = kind("STATIC", TX("FreeBSD-USB f\xfcr Windows NT 4.0", "FreeBSD USB for Windows NT 4.0"), SS_LEFT, 12, 10, 400, 20, -1);
     SendMessageA(c, WM_SETFONT, (WPARAM)fett, FALSE);
-    kind("STATIC", "Tastatur, Maus, Speicher und Drucker an USB -- "
-                   "UHCI, OHCI, EHCI und xHCI.", SS_LEFT, 12, 30, 520, 16, -1);
+    kind("STATIC", TX("Tastatur, Maus, Speicher und Drucker an USB -- "
+                   "UHCI, OHCI, EHCI und xHCI.", "Keyboard, mouse, storage and printers on USB -- "
+                   "UHCI, OHCI, EHCI and xHCI."), SS_LEFT, 12, 30, 520, 16, -1);
 
     /*  Fassung aus der Versionsressource von USBNT.SYS daneben.  */
     {
@@ -518,49 +536,49 @@ aufbauen (void)
         if (n > 0 && (v = HeapAlloc(GetProcessHeap(), 0, n)) != NULL) {
             if (GetFileVersionInfoA(d, 0, n, v) &&
                 VerQueryValueA(v, "\\StringFileInfo\\040704E4\\FileVersion", (void **)&wert, &l)) {
-                wsprintfA(z, "Fassung %s", wert);
+                wsprintfA(z, TX("Fassung %s", "Version %s"), wert);
             }
             HeapFree(GetProcessHeap(), 0, v);
         }
         kind("STATIC", z, SS_RIGHT, 380, 12, 150, 16, -1);
     }
 
-    kind("BUTTON", "Treiber", BS_GROUPBOX, 10, 54, 520, 50, -1);
+    kind("BUTTON", TX("Treiber", "Driver"), BS_GROUPBOX, 10, 54, 520, 50, -1);
     c = kind("COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 22, 72, 330, 160, ID_ART);
     for (k = 0; k < 5; k += 1) {
-        SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)art_text[k]);
+        SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)TX(art_text_de[k], art_text_en[k]));
     }
     SendMessageA(c, CB_SETCURSEL, 0, 0);
-    kind("STATIC", "Auf Brettern mit EHCI\nimmer USBNT nehmen.",
+    kind("STATIC", TX("Auf Brettern mit EHCI\nimmer USBNT nehmen.", "On boards with EHCI\nalways use USBNT."),
          SS_LEFT, 362, 70, 160, 30, -1);
 
-    kind("BUTTON", "Einstellungen", BS_GROUPBOX, 10, 110, 520, 124, -1);
-    kind("STATIC", "Diagnoseausgabe:", SS_LEFT, 22, 130, 110, 16, -1);
-    kind("BUTTON", "Aus",  BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 140, 128, 50, 18, ID_AUS);
+    kind("BUTTON", TX("Einstellungen", "Settings"), BS_GROUPBOX, 10, 110, 520, 124, -1);
+    kind("STATIC", TX("Diagnoseausgabe:", "Diagnostic output:"), SS_LEFT, 22, 130, 110, 16, -1);
+    kind("BUTTON", TX("Aus", "Off"),  BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 140, 128, 50, 18, ID_AUS);
     kind("BUTTON", "COM1", BS_AUTORADIOBUTTON, 200, 128, 60, 18, ID_COM1);
     kind("BUTTON", "COM2", BS_AUTORADIOBUTTON, 270, 128, 60, 18, ID_COM2);
     /*  Vorgabe AUS: jede Zeile auf COM1 kostet auf echter Hardware Zeit
      *  (Diagnose ist fuer die Fehlersuche, nicht fuer den Alltag).  */
     CheckRadioButton(fenster, ID_AUS, ID_COM2, ID_AUS);
 
-    kind("STATIC", "Maustaste 4:", SS_LEFT, 22, 158, 110, 16, -1);
+    kind("STATIC", TX("Maustaste 4:", "Mouse button 4:"), SS_LEFT, 22, 158, 110, 16, -1);
     c = kind("COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP | WS_GROUP, 140, 154, 200, 160, ID_TASTE4);
-    for (k = 0; k < 7; k += 1) SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)tasten_text[k]);
+    for (k = 0; k < 7; k += 1) SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)TX(tasten_text_de[k], tasten_text_en[k]));
     SendMessageA(c, CB_SETCURSEL, 0, 0);
-    kind("STATIC", "Maustaste 5:", SS_LEFT, 22, 184, 110, 16, -1);
+    kind("STATIC", TX("Maustaste 5:", "Mouse button 5:"), SS_LEFT, 22, 184, 110, 16, -1);
     c = kind("COMBOBOX", "", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, 140, 180, 200, 160, ID_TASTE5);
-    for (k = 0; k < 7; k += 1) SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)tasten_text[k]);
+    for (k = 0; k < 7; k += 1) SendMessageA(c, CB_ADDSTRING, 0, (LPARAM)TX(tasten_text_de[k], tasten_text_en[k]));
     SendMessageA(c, CB_SETCURSEL, 1, 0);
-    kind("STATIC", "(Seitentasten; NT 4.0 kennt sie nicht -- der Treiber \xfc" "bersetzt.)",
+    kind("STATIC", TX("(Seitentasten; NT 4.0 kennt sie nicht -- der Treiber \xfc" "bersetzt.)", "(side buttons; NT 4.0 does not know them -- the driver translates.)"),
          SS_LEFT, 350, 158, 175, 44, -1);
 
-    kind("BUTTON", "VirtualBox mit USB-Controller \"3.0\": Intel-Schrittmodus aus",
+    kind("BUTTON", TX("VirtualBox mit USB-Controller \"3.0\": Intel-Schrittmodus aus", "VirtualBox with USB controller \"3.0\": Intel step mode off"),
          BS_AUTOCHECKBOX | WS_TABSTOP, 22, 208, 420, 18, ID_VBOX);
 
-    kind("BUTTON", "&Einrichten",   BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 10, 244, 120, 26, ID_EIN);
-    kind("BUTTON", "&Ausprobieren", BS_PUSHBUTTON | WS_TABSTOP, 140, 244, 120, 26, ID_PROBE);
-    kind("BUTTON", "Ent&fernen",    BS_PUSHBUTTON | WS_TABSTOP, 270, 244, 120, 26, ID_ENTF);
-    kind("BUTTON", "&Beenden",      BS_PUSHBUTTON | WS_TABSTOP, 410, 244, 120, 26, ID_ENDE);
+    kind("BUTTON", TX("&Einrichten", "&Install"),   BS_DEFPUSHBUTTON | WS_TABSTOP | WS_GROUP, 10, 244, 120, 26, ID_EIN);
+    kind("BUTTON", TX("&Ausprobieren", "&Try out"), BS_PUSHBUTTON | WS_TABSTOP, 140, 244, 120, 26, ID_PROBE);
+    kind("BUTTON", TX("Ent&fernen", "&Remove"),    BS_PUSHBUTTON | WS_TABSTOP, 270, 244, 120, 26, ID_ENTF);
+    kind("BUTTON", TX("&Beenden", "E&xit"),      BS_PUSHBUTTON | WS_TABSTOP, 410, 244, 120, 26, ID_ENDE);
 
     log_feld = kind("EDIT", "", ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL |
                     WS_BORDER | WS_TABSTOP, 10, 280, 520, 124, ID_LOG);
@@ -584,17 +602,22 @@ proz (HWND w, UINT m, WPARAM wp, LPARAM lp)
             SetCursor(LoadCursorA(NULL, IDC_ARROW));
             if ((lp == A_EIN || lp == A_ENTF) && wp) {
                 if (MessageBoxA(w, lp == A_EIN
-                        ? "Die Einrichtung ist abgeschlossen.\n\nDer Treiber startet mit dem "
-                          "System. Jetzt neu starten?"
-                        : "Der Treiber ist entfernt.\n\nEr ist bis zum Neustart noch geladen. "
-                          "Jetzt neu starten?",
-                        "USB-Einrichtung", MB_YESNO | MB_ICONQUESTION) == IDYES) {
+                        ? TX("Die Einrichtung ist abgeschlossen.\n\nDer Treiber startet mit dem "
+                             "System. Jetzt neu starten?",
+                             "Installation is complete.\n\nThe driver starts with the "
+                             "system. Restart now?")
+                        : TX("Der Treiber ist entfernt.\n\nEr ist bis zum Neustart noch geladen. "
+                             "Jetzt neu starten?",
+                             "The driver has been removed.\n\nIt stays loaded until the next "
+                             "restart. Restart now?"),
+                        TX("USB-Einrichtung", "USB Setup"), MB_YESNO | MB_ICONQUESTION) == IDYES) {
                     starten(A_NEUSTART);
                 }
             } else if (lp == A_EIN || lp == A_PROBE || lp == A_ENTF) {
                 if (!wp) {
-                    MessageBoxA(w, "Das hat nicht geklappt -- Einzelheiten im Protokoll.",
-                                "USB-Einrichtung", MB_OK | MB_ICONEXCLAMATION);
+                    MessageBoxA(w, TX("Das hat nicht geklappt -- Einzelheiten im Protokoll.",
+                                      "That did not work -- details in the log."),
+                                TX("USB-Einrichtung", "USB Setup"), MB_OK | MB_ICONEXCLAMATION);
                 }
             }
             return 0;
@@ -603,16 +626,18 @@ proz (HWND w, UINT m, WPARAM wp, LPARAM lp)
             switch (LOWORD(wp)) {
                 case ID_EIN:
                     if (n_funde > 0 && !pruefen_zeigen()) {
-                        anhaengen("\r\n  Einrichten abgebrochen.\r\n");
+                        anhaengen(TX("\r\n  Einrichten abgebrochen.\r\n", "\r\n  Installation cancelled.\r\n"));
                         return 0;
                     }
                     starten(A_EIN);
                     return 0;
                 case ID_PROBE: starten(A_PROBE); return 0;
                 case ID_ENTF:
-                    if (MessageBoxA(w, "Den USB-Treiber wirklich entfernen?\n\n"
-                                       "Ohne ihn gehen USB-Tastatur und -Maus nicht mehr.",
-                                    "USB-Einrichtung", MB_YESNO | MB_ICONWARNING) == IDYES) {
+                    if (MessageBoxA(w, TX("Den USB-Treiber wirklich entfernen?\n\n"
+                                          "Ohne ihn gehen USB-Tastatur und -Maus nicht mehr.",
+                                          "Really remove the USB driver?\n\n"
+                                          "Without it, USB keyboard and mouse stop working."),
+                                    TX("USB-Einrichtung", "USB Setup"), MB_YESNO | MB_ICONWARNING) == IDYES) {
                         starten(A_ENTF);
                     }
                     return 0;
@@ -656,8 +681,10 @@ hauptteil (void)
 
     scm = OpenSCManagerA(NULL, NULL, SC_MANAGER_ALL_ACCESS);
     if (scm == NULL) {
-        MessageBoxA(NULL, "Zum Einrichten sind Administratorrechte n\xf6tig.\n\n"
-                          "Bitte als Administrator anmelden.", "USB-Einrichtung",
+        MessageBoxA(NULL, TX("Zum Einrichten sind Administratorrechte n\xf6tig.\n\n"
+                             "Bitte als Administrator anmelden.",
+                             "Installing requires administrator rights.\n\n"
+                             "Please log on as an administrator."), TX("USB-Einrichtung", "USB Setup"),
                     MB_OK | MB_ICONSTOP);
         return 1;
     }
@@ -683,7 +710,7 @@ hauptteil (void)
         int w = r.right - r.left, h = r.bottom - r.top;
         int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
         int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2 - 12;   /* Taskleiste */
-        fenster = CreateWindowExA(0, "UsbSetup", "USB-Einrichtung", stil,
+        fenster = CreateWindowExA(0, "UsbSetup", TX("USB-Einrichtung", "USB Setup"), stil,
                                   x < 0 ? 0 : x, y < 0 ? 0 : y, w, h,
                                   NULL, NULL, inst, NULL);
     }

@@ -31,6 +31,7 @@
 #include "../ober/ntusbioctl.h"
 #include "auswurf.h"
 #include "auswurffenster.h"
+#include "sprache.h"
 
 /*  Der Uebersetzer erzeugt memset-Aufrufe auch ohne Quelltext dafuer.  */
 void *memset (void *z, int c, unsigned int n) { unsigned char *p = z; while (n--) *p++ = (unsigned char)c; return z; }
@@ -186,7 +187,7 @@ meldung_faden (LPVOID p)
     char *t = (char *)p;
     UINT  art = (t[0] == '!') ? MB_ICONEXCLAMATION : MB_ICONINFORMATION;
 
-    MessageBoxA(NULL, t + 1, "USB-Ger\xe4t sicher entfernen",
+    MessageBoxA(NULL, t + 1, TX("USB-Ger\xe4t sicher entfernen", "Safely Remove USB Device"),
                 MB_OK | art | MB_SETFOREGROUND | MB_TOPMOST);
     HeapFree(GetProcessHeap(), 0, t);
     return 0;
@@ -253,21 +254,31 @@ ausgeworfen (const char *p)
         return;
     }
     if (warn) {
-        wsprintfA(t, "Das Laufwerk %c: (%s) ist angehalten, aber das Dateisystem "
-                     "war nicht abgemeldet: ein Programm hatte es noch offen, oder es "
-                     "wurde ohne Abmelden ausgeworfen.\r\n\r\n"
-                     "Was das Programm noch nicht gespeichert hatte, kann fehlen. "
-                     "Zum sicheren Entfernen das USB-Symbol im Infobereich anklicken "
-                     "und \"USB-Laufwerk sicher entfernen\" w\xe4hlen.", bu, name);
+        wsprintfA(t, TX("Das Laufwerk %c: (%s) ist angehalten, aber das Dateisystem "
+                        "war nicht abgemeldet: ein Programm hatte es noch offen, oder es "
+                        "wurde ohne Abmelden ausgeworfen.\r\n\r\n"
+                        "Was das Programm noch nicht gespeichert hatte, kann fehlen. "
+                        "Zum sicheren Entfernen das USB-Symbol im Infobereich anklicken "
+                        "und \"USB-Laufwerk sicher entfernen\" w\xe4hlen.",
+                        "Drive %c: (%s) is stopped, but its file system was not "
+                        "dismounted: a program still had it open, or it was ejected "
+                        "without dismounting.\r\n\r\n"
+                        "Anything the program had not saved yet may be missing. "
+                        "To remove a drive safely, click the USB icon in the "
+                        "notification area and choose \"Safely remove USB drive\"."), bu, name);
         meldung_zeigen('!', t);
     } else if (cd) {
-        wsprintfA(t, "Die Scheibe in %c: (%s) kann jetzt entnommen werden.", bu, name);
+        wsprintfA(t, TX("Die Scheibe in %c: (%s) kann jetzt entnommen werden.", "The disc in %c: (%s) can now be removed."), bu, name);
         meldung_zeigen('i', t);
     } else {
-        wsprintfA(t, "Das USB-Ger\xe4t %c: (%s) kann jetzt herausgezogen werden.\r\n\r\n"
-                     "Alle Daten sind geschrieben, das Dateisystem ist abgemeldet, "
-                     "und es laufen keine Lese- oder Schreibvorg\xe4nge mehr.\r\n"
-                     "Bis zum erneuten Anstecken greift NT nicht mehr darauf zu.",
+        wsprintfA(t, TX("Das USB-Ger\xe4t %c: (%s) kann jetzt herausgezogen werden.\r\n\r\n"
+                        "Alle Daten sind geschrieben, das Dateisystem ist abgemeldet, "
+                        "und es laufen keine Lese- oder Schreibvorg\xe4nge mehr.\r\n"
+                        "Bis zum erneuten Anstecken greift NT nicht mehr darauf zu.",
+                        "The USB device %c: (%s) can now be unplugged.\r\n\r\n"
+                        "All data has been written, the file system is dismounted "
+                        "and no reads or writes are running any more.\r\n"
+                        "NT will not access it again until it is plugged in again."),
                   bu, name);
         meldung_zeigen('i', t);
     }
@@ -369,28 +380,28 @@ zustand (char *tip, int max)
     }
 
     if (auswurf_fenster_laufend() > 0) {
-        lstrcpynA(tip, "USB: Laufwerk wird sicher entfernt ...", max);
+        lstrcpynA(tip, TX("USB: Laufwerk wird sicher entfernt ...", "USB: safely removing drive ..."), max);
         return ((GetTickCount() / 500) & 1) ? 4 : 3;   /* blinkt */
     }
     if (aus > 0) {
         if (aus == 1) {
-            wsprintfA(z, "USB: %c: kann herausgezogen werden", erstesAus);
+            wsprintfA(z, TX("USB: %c: kann herausgezogen werden", "USB: %c: can be unplugged"), erstesAus);
         } else {
-            wsprintfA(z, "USB: %d Laufwerke k\xf6nnen herausgezogen werden", aus);
+            wsprintfA(z, TX("USB: %d Laufwerke k\xf6nnen herausgezogen werden", "USB: %d drives can be unplugged"), aus);
         }
         lstrcpynA(tip, z, max);
         return 3;
     }
     if (n == 0) {
-        lstrcpynA(tip, "USB: kein Laufwerk angeschlossen", max);
+        lstrcpynA(tip, TX("USB: kein Laufwerk angeschlossen", "USB: no drive connected"), max);
         return 1;
     }
     if (n == 1) {
-        wsprintfA(z, "USB: Laufwerk %c: angeschlossen", erstes);
+        wsprintfA(z, TX("USB: Laufwerk %c: angeschlossen", "USB: drive %c: connected"), erstes);
         lstrcpynA(tip, z, max);
         return 2;
     }
-    wsprintfA(z, "USB: %d Laufwerke -%s", n, liste);
+    wsprintfA(z, TX("USB: %d Laufwerke -%s", "USB: %d drives -%s"), n, liste);
     lstrcpynA(tip, z, max);
     return n >= 10 ? 20 : 10 + n;
 }
@@ -443,20 +454,20 @@ menue (void)
 
         for (lw = 'C'; lw <= 'Z'; lw += 1) {
             if (usb_laufwerk(lw, z, sizeof(z))) {
-                wsprintfA(e, "Laufwerk &%c:", lw);
+                wsprintfA(e, TX("Laufwerk &%c:", "Drive &%c:"), lw);
                 AppendMenuA(u, MF_STRING, ID_AUSWURF + (lw - 'A'), e);
                 n += 1;
             }
         }
         if (n == 0) {
-            AppendMenuA(u, MF_STRING | MF_GRAYED, ID_KEIN_USB, "(kein USB-Laufwerk)");
+            AppendMenuA(u, MF_STRING | MF_GRAYED, ID_KEIN_USB, TX("(kein USB-Laufwerk)", "(no USB drive)"));
         }
-        AppendMenuA(m, MF_POPUP, (UINT_PTR)u, "USB-Laufwerk &sicher entfernen");
+        AppendMenuA(m, MF_POPUP, (UINT_PTR)u, TX("USB-Laufwerk &sicher entfernen", "&Safely remove USB drive"));
         AppendMenuA(m, MF_SEPARATOR, 0, NULL);
     }
-    AppendMenuA(m, MF_STRING, ID_INFO,    "&Was macht das?");
+    AppendMenuA(m, MF_STRING, ID_INFO,    TX("&Was macht das?", "&What does this do?"));
     AppendMenuA(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuA(m, MF_STRING, ID_BEENDEN, "&Beenden");
+    AppendMenuA(m, MF_STRING, ID_BEENDEN, TX("&Beenden", "E&xit"));
     GetCursorPos(&p);
     SetForegroundWindow(gFenster);      /* sonst schliesst das Menue nicht */
     TrackPopupMenu(m, TPM_RIGHTBUTTON, p.x, p.y, 0, gFenster, NULL);
@@ -488,7 +499,7 @@ fensterfunktion (HWND h, UINT msg, WPARAM wp, LPARAM lp)
         } else if (LOWORD(wp) == ID_BEENDEN) {
             DestroyWindow(h);
         } else if (LOWORD(wp) == ID_INFO) {
-            MessageBoxA(h,
+            MessageBoxA(h, TX(
                 "USB-Laufwerk sicher entfernen: schreibt alles aus, wartet, bis kein\r\n"
                 "Programm das Laufwerk mehr benutzt (Fenster mit Fortschritt), meldet\r\n"
                 "das Dateisystem ab, wartet, bis keine Lese- und Schreibauftraege mehr\r\n"
@@ -499,7 +510,18 @@ fensterfunktion (HWND h, UINT msg, WPARAM wp, LPARAM lp)
                 "Tastenkombinationen brauchen dieses Programm nicht.\r\n\r\n"
                 "Beenden ist gefahrlos; beim naechsten Anmelden startet es wieder,\r\n"
                 "solange es im Autostart eingetragen ist (USBINST aus entfernt es).",
-                "USB-Sondertasten", MB_OK | MB_ICONINFORMATION);
+                "Safely remove USB drive: flushes everything, waits until no program\r\n"
+                "uses the drive any more (window with progress), dismounts the file\r\n"
+                "system, waits until no reads or writes are running and then tells\r\n"
+                "you that the stick can be unplugged.\r\n\r\n"
+                "USBTASTEN also carries out special-key assignments the USB driver\r\n"
+                "cannot handle itself:  lauter (volume up), leiser (volume down),\r\n"
+                "stumm (mute), programm:<command>.\r\n\r\n"
+                "Assign them: Control Panel -> Keyboard -> \"Special keys\" tab.\r\n"
+                "Key combinations do not need this program.\r\n\r\n"
+                "Exiting is harmless; it starts again at the next logon as long as\r\n"
+                "it is in the Startup group (USBINST aus removes it)."),
+                TX("USB-Sondertasten", "USB special keys"), MB_OK | MB_ICONINFORMATION);
         }
         return 0;
     case WM_DESTROY:

@@ -1,3 +1,34 @@
+# Fassung 2026.11.22.75 -- Englisch, Sprachauswahl im Installer
+
+**Wunsch:** Alles fuer Benutzer auch auf Englisch; der Installer bekommt eine
+Sprachauswahl.
+
+- **Installer (NSIS):** zu Beginn "Sprache / Language" (Deutsch, English);
+  alle Seiten, Abschnitte, Meldungen und Verknuepfungen zweisprachig
+  (LangString).  Die Wahl landet in `HKLM\SOFTWARE\UsbNt`, Wert `Sprache`
+  (`de`/`en`); fuer die Programme, die der Installer selbst startet
+  (`usbinst pruefen/ein`), setzt er vorher `USBNT_SPRACHE`.  Deinstallieren
+  entfernt den Wert.  Englische Kurzanleitung `README.TXT` neben
+  `LIESMICH.TXT`.
+- **sprache.h** (Werkzeuge und Geraetemanager): Sprache aus
+  `USBNT_SPRACHE`, sonst Registrierung, sonst Laendereinstellung (Deutsch,
+  Franzoesisch fuer die vorhandenen Tabellen, sonst Englisch).  Neu
+  `TX("Deutsch", "English")` fuer Texte im Quelltext; advapi32 wird zur
+  Laufzeit geholt.
+- **Uebersetzt:** USBTASTEN (Menue, Kurzinfos, Meldungen), Auswurffenster,
+  auswurf.c, USBSETUP, USBINST (alle Ausgaben; die Befehlswoerter `ein`,
+  `aus`, `pruefen`, `taste` ... bleiben), usbgeraet, Reiter USB-Maustasten
+  und Sondertasten, USB-Maus-Systemsteuerung, Gamepad-Systemsteuerung,
+  Geraetemanager (Klassen, Eigenschaften, Diagnose, PCI.IDS, Treiber
+  einrichten).  Pruefwerkzeuge (xhcitest, usbtest-Ausgaben ausser Tabellen,
+  usbton ...) und Treibermeldungen bleiben deutsch.
+- Pruefung: Formatangaben (%s, %lu ...) in jedem TX-Paar gleich (Skript).
+- `README.md` (englisch) neben `LIESMICH.md`.
+
+Erprobt unter QEMU (NT 4.0 SP6): Installer auf Englisch durchlaufen,
+nach dem Neustart USBTASTEN-Menue und Auswurffenster englisch,
+Geraetemanager englisch.
+
 # Fassung 2026.11.22.74 -- Wartanzeige beim sicheren Entfernen
 
 **Wunsch:** Wird ein USB-Laufwerk entfernt, das noch benutzt wird, soll

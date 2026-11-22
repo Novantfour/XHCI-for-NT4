@@ -1,7 +1,8 @@
 /*
  *  sprache.h -- Deutsch, Englisch, Franzoesisch nach eingestellter Region.
  *
- *  Die Sprache kommt aus GetUserDefaultLangID() (Systemsteuerung ->
+ *  Die Sprache waehlt der Installer (HKLM\SOFTWARE\UsbNt "Sprache");
+ *  ohne Wahl gilt GetUserDefaultLangID() (Systemsteuerung ->
  *  Laendereinstellungen).  Alles, was nicht Deutsch oder Franzoesisch
  *  ist, bekommt Englisch -- so versteht es jeder.
  *
@@ -15,6 +16,87 @@
 
 #ifndef SPRACHE_H
 #define SPRACHE_H
+
+#include <windows.h>
+
+/*  Wer die Sprache bestimmt (das Erste, was etwas sagt, gilt):
+ *    1. Umgebungsvariable USBNT_SPRACHE = "de" | "en" | "fr"
+ *       (setzt der Installer fuer die Programme, die er selbst startet)
+ *    2. HKLM\SOFTWARE\UsbNt, Wert "Sprache" (REG_SZ) -- die Wahl im Installer
+ *    3. Region des Benutzers (GetUserDefaultLangID): Deutsch, Franzoesisch,
+ *       sonst Englisch
+ *  advapi32 wird zur Laufzeit geholt: Programme ohne -ladvapi32 brauchen
+ *  keine Aenderung am Bau.  */
+#define USBNT_SPRACHE_SCHLUESSEL  "SOFTWARE\\UsbNt"
+#define USBNT_SPRACHE_WERT        "Sprache"
+#define SP_DE 0
+#define SP_EN 1
+#define SP_FR 2
+
+static int
+sp_aus_text (const char *t)
+{
+    char a = (char)(t[0] | 0x20), b = (char)(t[1] | 0x20);
+    if (a == 'd' && b == 'e') return SP_DE;
+    if (a == 'e' && b == 'n') return SP_EN;
+    if (a == 'f' && b == 'r') return SP_FR;
+    return -1;
+}
+
+static int
+sprache_wahl (void)
+{
+    static int s = -1;
+    char       t[16];
+
+    if (s >= 0) {
+        return s;
+    }
+    if (GetEnvironmentVariableA("USBNT_SPRACHE", t, sizeof(t)) > 1 &&
+        (s = sp_aus_text(t)) >= 0) {
+        return s;
+    }
+    {
+        typedef LONG (WINAPI *OEFFNEN)(HKEY, LPCSTR, DWORD, REGSAM, PHKEY);
+        typedef LONG (WINAPI *LESEN)(HKEY, LPCSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
+        typedef LONG (WINAPI *ZU)(HKEY);
+        HMODULE a = LoadLibraryA("advapi32.dll");
+        if (a != NULL) {
+            OEFFNEN oe = (OEFFNEN)GetProcAddress(a, "RegOpenKeyExA");
+            LESEN   le = (LESEN)GetProcAddress(a, "RegQueryValueExA");
+            ZU      zu = (ZU)GetProcAddress(a, "RegCloseKey");
+            HKEY    k;
+            if (oe && le && zu &&
+                oe(HKEY_LOCAL_MACHINE, USBNT_SPRACHE_SCHLUESSEL, 0, KEY_READ, &k) == ERROR_SUCCESS) {
+                DWORD typ = 0, n = sizeof(t) - 1;
+                if (le(k, USBNT_SPRACHE_WERT, NULL, &typ, (LPBYTE)t, &n) == ERROR_SUCCESS &&
+                    typ == REG_SZ && n >= 2) {
+                    t[n] = '\0';
+                    s = sp_aus_text(t);
+                }
+                zu(k);
+            }
+        }
+        if (s >= 0) {
+            return s;
+        }
+    }
+    {
+        WORD r = (WORD)(GetUserDefaultLangID() & 0x3FF);
+        s = (r == 0x07) ? SP_DE : (r == 0x0C) ? SP_FR : SP_EN;
+    }
+    return s;
+}
+
+/*  Zweisprachig im Quelltext: TX("Abbrechen", "Cancel").  Franzoesisch
+ *  bekommt hier den englischen Text (nur die Tabellen unten kennen fr).  */
+static int
+sprache_en (void)
+{
+    return sprache_wahl() != SP_DE;
+}
+#define TX(de, en)  (sprache_en() ? (en) : (de))
+
 
 enum {
     T_LEER = 0,
@@ -137,8 +219,8 @@ static const char **sp_tabelle(void)
 {
     static const char **t;
     if (!t) {
-        WORD s = (WORD)(GetUserDefaultLangID() & 0x3FF);
-        t = (s == 0x07) ? sp_de : (s == 0x0C) ? sp_fr : sp_en;
+        int w = sprache_wahl();
+        t = (w == SP_DE) ? sp_de : (w == SP_FR) ? sp_fr : sp_en;
     }
     return t;
 }

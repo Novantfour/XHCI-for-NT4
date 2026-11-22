@@ -30,6 +30,7 @@
  */
 
 #include <windows.h>
+#include "sprache.h"
 #include <commctrl.h>
 #include <prsht.h>
 #include <cpl.h>
@@ -227,8 +228,8 @@ steuerkreuz (HDC dc, int cx, int cy, int r, DWORD pov, int da, const char *name)
 
     text_mitte(dc, cx - 60, cy + r + 16, 120, name, RGB(0, 0, 0));
     if (!da)             lstrcpyA(z, "-");
-    else if (aktiv < 0)  lstrcpyA(z, "Mitte");
-    else                 wsprintfA(z, "%lu Grad", pov / 100);
+    else if (aktiv < 0)  lstrcpyA(z, TX("Mitte", "center"));
+    else                 wsprintfA(z, TX("%lu Grad", "%lu degrees"), pov / 100);
     text_mitte(dc, cx - 60, cy + r + 32, 120, z, RGB(80, 80, 80));
 }
 
@@ -293,12 +294,12 @@ achsname (int platz)
         case NTUJ_Z:      return "Z";
         case NTUJ_RX:     return "Rx";
         case NTUJ_RY:     return "Ry";
-        case NTUJ_RZ:     return "Drehung";
-        case NTUJ_SLIDER: return "Schub";
-        case NTUJ_DIAL:   return "Regler";
-        case NTUJ_WHEEL:  return "Rad";
+        case NTUJ_RZ:     return TX("Drehung", "Rotation");
+        case NTUJ_SLIDER: return TX("Schub", "Throttle");
+        case NTUJ_DIAL:   return TX("Regler", "Dial");
+        case NTUJ_WHEEL:  return TX("Rad", "Wheel");
     }
-    return "Achse";
+    return TX("Achse", "Axis");
 }
 
 static void
@@ -315,12 +316,12 @@ zeichne (HDC dc, int w, int h)
     SetBkMode(dc, TRANSPARENT);
 
     if (da) {
-        wsprintfA(z, "%s%s  --  %u Achsen, %u Tasten", caps.szPname,
+        wsprintfA(z, TX("%s%s  --  %u Achsen, %u Tasten", "%s%s  --  %u axes, %u buttons"), caps.szPname,
                   !xbox ? "" : (kinfo.Xbox == 2) ? " (Xbox One)" : " (Xbox 360)",
                   caps.wNumAxes, caps.wNumButtons);
         text(dc, 16, 14, z, RGB(0, 0, 0));
     } else {
-        text(dc, 16, 14, "nicht angeschlossen", RGB(180, 0, 0));
+        text(dc, 16, 14, TX("nicht angeschlossen", "not connected"), RGB(180, 0, 0));
     }
 
     /*  Gamepad (zwei Sticks, Trigger, Steuerkreuz) oder Joystick
@@ -342,20 +343,20 @@ zeichne (HDC dc, int w, int h)
             wsprintfA(rb, "%s", kinfo_ok ? achsname(platz[3]) : "R");
         }
         stick(dc, 16, 44, 130, pos.dwXpos, pos.dwYpos, da,
-              joystick ? "Kn\xfc" "ppel" : "linker Stick", "X/Y");
+              joystick ? TX("Kn\xfc" "ppel", "Stick") : TX("linker Stick", "left stick"), "X/Y");
         stick(dc, 166, 44, 130, pos.dwUpos, pos.dwVpos,
               da && !(kinfo_ok && platz[4] < 0 && platz[5] < 0),
-              (kinfo_ok && platz[4] < 0 && platz[5] < 0) ? "nicht vorhanden" : "rechter Stick", "U/V");
+              (kinfo_ok && platz[4] < 0 && platz[5] < 0) ? TX("nicht vorhanden", "not present") : TX("rechter Stick", "right stick"), "U/V");
         balken(dc, 330, 44, 26, 130, pos.dwZpos, da && !(kinfo_ok && platz[2] < 0), zb);
         balken(dc, 390, 44, 26, 130, pos.dwRpos, da && !(kinfo_ok && platz[3] < 0), rb);
         steuerkreuz(dc, 500, 108, 44, pos.dwPOV, da && (caps.wCaps & JOYCAPS_HASPOV),
-                    joystick ? "Coolie-Hat" : "Steuerkreuz");
+                    joystick ? "Coolie-Hat" : TX("Steuerkreuz", "D-pad"));
     }
 
     n = (int)caps.wNumButtons;
     if (!da || n <= 0) n = 11;
     if (n > 32)        n = 32;
-    text(dc, 16, 236, "Tasten", RGB(0, 0, 0));
+    text(dc, 16, 236, TX("Tasten", "Buttons"), RGB(0, 0, 0));
     tasten(dc, 16, 256, n, pos.dwButtons, da, xbox);
 
     SelectObject(dc, af);
@@ -528,13 +529,13 @@ vib_info (void)
     char z[160];
     kern_info();
     if (!kinfo_ok) {
-        wsprintfA(z, "Joystick %d: kein USB-Gamepad angesteckt.", joy + 1);
+        wsprintfA(z, TX("Joystick %d: kein USB-Gamepad angesteckt.", "Joystick %d: no USB gamepad plugged in."), joy + 1);
     } else if (kinfo.Xbox) {
-        wsprintfA(z, "Joystick %d: %s (%04x:%04x) -- Vibration m\xf6glich.",
+        wsprintfA(z, TX("Joystick %d: %s (%04x:%04x) -- Vibration m\xf6glich.", "Joystick %d: %s (%04x:%04x) -- vibration available."),
                   joy + 1, kinfo.Name, kinfo.Vid, kinfo.Pid);
     } else {
-        wsprintfA(z, "Joystick %d: %s (%04x:%04x) -- f\xfcr dieses Gamepad kennt der Treiber "
-                     "keine Vibration (nur Xbox 360 und Xbox One/Series).",
+        wsprintfA(z, TX("Joystick %d: %s (%04x:%04x) -- f\xfcr dieses Gamepad kennt der Treiber "
+                     "keine Vibration (nur Xbox 360 und Xbox One/Series).", "Joystick %d: %s (%04x:%04x) -- the driver knows no vibration for this gamepad (only Xbox 360 and Xbox One/Series)."),
                   joy + 1, kinfo.Name, kinfo.Vid, kinfo.Pid);
     }
     SetDlgItemTextA(vseite, ID_VINFO, z);
@@ -567,15 +568,15 @@ seite_vibration (HWND w, UINT m, WPARAM wp, LPARAM lp)
             vkind(w, "BUTTON", "Joystick &1", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 10, 34, 60, 12, ID_J1);
             vkind(w, "BUTTON", "Joystick &2", BS_AUTORADIOBUTTON, 80, 34, 60, 12, ID_J2);
             CheckRadioButton(w, ID_J1, ID_J2, joy ? ID_J2 : ID_J1);
-            vkind(w, "STATIC", "Gro\xdf" "er Motor (links, stark):", SS_LEFT, 10, 58, 200, 10, -1);
+            vkind(w, "STATIC", TX("Gro\xdf" "er Motor (links, stark):", "Large motor (left, strong):"), SS_LEFT, 10, 58, 200, 10, -1);
             vkind(w, TRACKBAR_CLASSA, "", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 10, 70, 220, 20, ID_STARK);
-            vkind(w, "STATIC", "Kleiner Motor (rechts, schnell):", SS_LEFT, 10, 98, 200, 10, -1);
+            vkind(w, "STATIC", TX("Kleiner Motor (rechts, schnell):", "Small motor (right, fast):"), SS_LEFT, 10, 98, 200, 10, -1);
             vkind(w, TRACKBAR_CLASSA, "", TBS_HORZ | TBS_AUTOTICKS | WS_TABSTOP, 10, 110, 220, 20, ID_SCHWACH);
-            vkind(w, "BUTTON", "&Testen (1 Sekunde)", BS_PUSHBUTTON | WS_TABSTOP, 10, 142, 90, 14, ID_TESTEN);
-            vkind(w, "BUTTON", "&Dauernd an", BS_PUSHBUTTON | WS_TABSTOP, 106, 142, 60, 14, ID_AN);
+            vkind(w, "BUTTON", TX("&Testen (1 Sekunde)", "&Test (1 second)"), BS_PUSHBUTTON | WS_TABSTOP, 10, 142, 90, 14, ID_TESTEN);
+            vkind(w, "BUTTON", TX("&Dauernd an", "&Continuous"), BS_PUSHBUTTON | WS_TABSTOP, 106, 142, 60, 14, ID_AN);
             vkind(w, "BUTTON", "A&us", BS_PUSHBUTTON | WS_TABSTOP, 172, 142, 40, 14, ID_AUS);
-            vkind(w, "STATIC", "Xbox-One- und Series-Controller beenden die Vibration nach gut "
-                               "2,5 Sekunden von selbst; \"Dauernd an\" erneuert sie.",
+            vkind(w, "STATIC", TX("Xbox-One- und Series-Controller beenden die Vibration nach gut "
+                               "2,5 Sekunden von selbst; \"Dauernd an\" erneuert sie.", "Xbox One and Series controllers stop vibrating by themselves after about 2.5 seconds; \"Continuous\" renews it."),
                   SS_LEFT, 10, 166, 360, 20, -1);
             vib_info();
             return TRUE;
@@ -640,13 +641,13 @@ static BOOL CALLBACK
 seite_gameport (HWND w, UINT m, WPARAM wp, LPARAM lp)
 {
     if (m == WM_INITDIALOG) {
-        vkind(w, "STATIC", "Alte Joysticks am Gameport (Soundkarte, 15-polig) richtet die "
+        vkind(w, "STATIC", TX("Alte Joysticks am Gameport (Soundkarte, 15-polig) richtet die "
                            "urspr\xfcngliche Joystick-Seite von Windows NT ein: Typ w\xe4hlen, "
-                           "kalibrieren, testen.", SS_LEFT, 10, 10, 360, 30, -1);
-        vkind(w, "BUTTON", "&Gameport-Joystick einrichten...", BS_PUSHBUTTON | WS_TABSTOP,
+                           "kalibrieren, testen.", "Old joysticks on the game port (sound card, 15-pin) are set up with the original joystick page of Windows NT: choose the type, calibrate, test."), SS_LEFT, 10, 10, 360, 30, -1);
+        vkind(w, "BUTTON", TX("&Gameport-Joystick einrichten...", "Set up &game port joystick..."), BS_PUSHBUTTON | WS_TABSTOP,
               10, 46, 130, 14, ID_GAMEPORT);
-        vkind(w, "STATIC", "USB-Gamepads brauchen das nicht: sie sind sofort da (Reiter "
-                           "\"Gamepad\") und erscheinen jedem Spiel als Joystick 1 und 2.",
+        vkind(w, "STATIC", TX("USB-Gamepads brauchen das nicht: sie sind sofort da (Reiter "
+                           "\"Gamepad\") und erscheinen jedem Spiel als Joystick 1 und 2.", "USB gamepads do not need this: they are there right away (\"Gamepad\" tab) and appear to every game as joystick 1 and 2."),
               SS_LEFT, 10, 70, 360, 30, -1);
         return TRUE;
     }
@@ -661,17 +662,17 @@ seite_gameport (HWND w, UINT m, WPARAM wp, LPARAM lp)
         CPLINFO  ci;
 
         if (f == 0) {
-            MessageBoxA(w, "Die Joystick-Seite von Windows (joy.cpl) fehlt.",
+            MessageBoxA(w, TX("Die Joystick-Seite von Windows (joy.cpl) fehlt.", "The Windows joystick page (joy.cpl) is missing."),
                         "Joystick", MB_OK | MB_ICONEXCLAMATION);
         } else if (!f(w, CPL_INIT, 0, 0)) {
             /*  joy.cpl lehnt ab, wenn kein Joystick-Treiber eingetragen ist
              *  (Drivers32\joystick) -- geprueft: mit usbjoy.dll dort oeffnet
              *  sie sich.  */
-            MessageBoxA(w, "Die Joystick-Seite von Windows \xf6" "ffnet sich nur, wenn ein "
+            MessageBoxA(w, TX("Die Joystick-Seite von Windows \xf6" "ffnet sich nur, wenn ein "
                            "Joystick-Treiber eingerichtet ist.\n\n"
                            "USBINST richtet usbjoy.dll ein (Treiber f\xfcr USB-Gamepads); "
                            "f\xfcr einen Gameport-Joystick den Treiber der Soundkarte "
-                           "einrichten (Systemsteuerung -> Multimedia -> Ger\xe4te).",
+                           "einrichten (Systemsteuerung -> Multimedia -> Ger\xe4te).", "The Windows joystick page only opens if a joystick driver is installed.\n\nXBOXINST installs usbjoy.dll (driver for USB gamepads); for a game port joystick install the sound card driver (Control Panel -> Multimedia -> Devices)."),
                         "Joystick", MB_OK | MB_ICONINFORMATION);
         } else {
             nullen(&ci, sizeof(ci));
@@ -713,7 +714,9 @@ vorlage (int i)
 static void
 zeigen (HWND eltern)
 {
-    static const char *titel[3] = { "Test", "Vibration", "Gameport" };
+    static const char *titel_de[3] = { "Test", "Vibration", "Gameport" };
+    static const char *titel_en[3] = { "Test", "Vibration", "Game port" };
+    const char **titel = sprache_en() ? titel_en : titel_de;
     static DLGPROC     prozs[3] = { (DLGPROC)seite_gamepad, (DLGPROC)seite_vibration,
                                     (DLGPROC)seite_gameport };
     PROPSHEETPAGEA     s[3];
@@ -737,7 +740,7 @@ zeigen (HWND eltern)
     k.hwndParent = eltern;
     k.hInstance  = inst;
     k.hIcon      = LoadIconA(inst, MAKEINTRESOURCEA(1));
-    k.pszCaption = "Eigenschaften von Joystick";
+    k.pszCaption = TX("Eigenschaften von Joystick", "Joystick Properties");
     k.nPages     = 3;
     k.ppsp       = s;
     PropertySheetA(&k);

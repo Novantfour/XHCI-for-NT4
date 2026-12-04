@@ -143,6 +143,8 @@ typedef struct ntum_erweiterung {
     WCHAR               Buchstabe;
     int                 Cd;          /* \\Device\\CdRomN statt UsbPlatteN */
     LONG                Vergeben;    /* Buchstabe geklaert (einmal, s. unten) */
+    LONG                Bereit;      /* Erweiterung fertig -- erst dann darf der
+                                        Haken an IoAssignDriveLetters sie anfassen */
 } ntum_erweiterung;
 
 typedef struct ntum_auftrag {
@@ -985,15 +987,26 @@ ntum_cdfs_sicherstellen (void)
 /* ====================================================================
  *  Laufwerksbuchstaben
  *
- *  NT 4.0 vergibt in IoAssignDriveLetters (nach den Starttreibern) jedem
- *  \\Device\\CdRomN unter CdRomCount einen Buchstaben -- auch unseren, die
- *  wir fuer die ARC-Namen mitzaehlen.  Haette usbnt dann schon selbst
- *  einen vergeben, stuende dieselbe Scheibe zweimal im Arbeitsplatz.
+ *  NT 4.0 vergibt in IoAssignDriveLetters jedem \\Device\\CdRomN unter
+ *  CdRomCount einen Buchstaben -- auch unseren, die wir fuer die
+ *  ARC-Namen mitzaehlen.  Haette usbnt dann schon selbst einen vergeben,
+ *  stuende dieselbe Scheibe zweimal im Arbeitsplatz.
  *
- *  Deshalb haengt sich usbnt (nur als Starttreiber) einmal vor
+ *  IoAssignDriveLetters laeuft in IoInitSystem NACH den Start- UND den
+ *  Systemtreibern (SP6-Kern: IopInitializeBootDrivers,
+ *  IopInitializeSystemDrivers, ..., IoAssignDriveLetters).  usbnt laeuft
+ *  mit Start 0 (CD-Einbindung) wie mit Start 1 (USBINST) davor.  Auf
+ *  schneller Hardware sind Stick und CD-Laufwerk dann schon angehaengt:
+ *  usbnt nahm sich D:, NT gab dem eingebauten CD-Laufwerk den naechsten
+ *  Buchstaben und unserem CD-Laufwerk noch einen zweiten (gemeldet: "USB
+ *  verdraengt D: und ist nochmal F:"; in QEMU mit NTU_TEST_BOOTWARTEN
+ *  nachgestellt: Stick D:, USB-CD E: und G:, IDE-CD F:).
+ *
+ *  Deshalb haengt sich usbnt beim Systemstart einmal vor
  *  HalDispatchTable->HalIoAssignDriveLetters: bis NT seine Buchstaben
- *  vergeben hat, vergibt umass fuer CDs keine; danach bekommt jedes
- *  CD-Laufwerk ohne Buchstaben einen eigenen.
+ *  vergeben hat, vergibt umass gar keine; danach bekommt jedes
+ *  USB-Laufwerk ohne Buchstaben den ersten freien -- die eingebauten
+ *  Laufwerke behalten ihre gewohnten.
  * ==================================================================== */
 
 /*  Das NT-4.0-DDK deklariert ZwOpenSymbolicLinkObject und
@@ -1010,8 +1023,19 @@ NTSYSAPI NTSTATUS NTAPI ZwQuerySymbolicLinkObject (HANDLE LinkHandle,
 
 typedef VOID (__fastcall *ntum_hal_buchst_t)(PVOID, PVOID, PVOID, PVOID);
 
-/*  HALDISPATCH: im DDK wie in den freien Koepfen die Adresse der Tabelle.  */
-#define NTUM_HAL_TAB     ((ULONG_PTR *)HALDISPATCH)
+/*  Die Tabelle ueber ihren Einfuhreintrag holen, NICHT ueber HALDISPATCH.
+ *  Das DDK deklariert "extern PHAL_DISPATCH HalDispatchTable" ohne
+ *  dllimport und verlaesst sich darauf, dass _HalDispatchTable in der
+ *  MS-NTOSKRNL.LIB auf den Einfuhreintrag zeigt.  Unsere mit llvm-dlltool
+ *  neu gebaute Einfuhrbibliothek (einfuhrlib.py) kennt keine Datenexporte:
+ *  dort ist _HalDispatchTable ein Sprungstueck (jmp [__imp_...]), und
+ *  HALDISPATCH las dessen Befehlsbytes als Zeiger -- Stop 0x1E beim
+ *  Einhaengen (gefunden 2026-12, als der Haken auch fuer Start 1 kam).
+ *  __imp__HalDispatchTable traegt nach dem Laden die Adresse der Tabelle
+ *  -- in beiden Kopfsaetzen gleich.  Der C-Name bekommt auf x86 den
+ *  fuehrenden Unterstrich dazu.  */
+extern ULONG_PTR *_imp__HalDispatchTable;
+#define NTUM_HAL_TAB     (_imp__HalDispatchTable)
 #define NTUM_HAL_BUCHST  6                  /* HalIoAssignDriveLetters */
 
 static volatile LONG     ntum_hal_wartet;
@@ -1111,18 +1135,61 @@ ntum_hal_buchstaben (PVOID a, PVOID b, PVOID c, PVOID d)
         WCHAR             dname[32];
         UNICODE_STRING    un;
 
-        if (dev->DeviceType != FILE_DEVICE_CD_ROM ||
-            x->Port.Kind != NTU_PORT_PLATTE || !x->Cd) {
+        if (dev->DeviceType != FILE_DEVICE_CD_ROM && dev->DeviceType != FILE_DEVICE_DISK) {
             continue;
         }
-        ntu_wsprintf(dname, 32, L"\\Device\\CdRom%u", x->Nummer);
+        /*  Noch nicht fertig angelegt: dann klaert ntum_nt_anlegen selbst
+         *  (es sieht ntum_hal_wartet == 0).  Bereit vor Kind/Cd lesen.  */
+        if (__sync_fetch_and_add(&x->Bereit, 0) == 0 ||
+            x->Port.Kind != NTU_PORT_PLATTE) {
+            continue;
+        }
+        if (x->Cd) {
+            ntu_wsprintf(dname, 32, L"\\Device\\CdRom%u", x->Nummer);
+        } else {
+            ntu_wsprintf(dname, 32, L"\\Device\\UsbPlatte%u", x->Nummer);
+        }
         RtlInitUnicodeString(&un, dname);
         ntum_buchstabe_klaeren(x, &un);
+        if (x->E != 0 && x->Buchstabe != 0) {
+            ntu_printf("umass: %c: nach IoAssignDriveLetters (%s)\n",
+                       (char)x->Buchstabe, x->Cd ? "CD/DVD" : "Platte");
+        }
     }
 }
 
-/*  Aus DriverEntry, nur wenn usbnt als Starttreiber (Start = 0) laeuft:
- *  dann kommt IoAssignDriveLetters noch.  */
+/*  Hat NT schon Laufwerksbuchstaben vergeben?  IoAssignDriveLetters
+ *  legt \\DosDevices\\A: (Diskette) und C: (Systempartition) an; davor gibt
+ *  es keinen einzigen.  Wird usbnt spaeter von Hand gestartet, darf der
+ *  Haken nicht mehr gesetzt werden -- er wuerde nie ausgeloest, und kein
+ *  USB-Laufwerk bekaeme einen Buchstaben.  */
+int
+ntum_buchstaben_vergeben (void)
+{
+    WCHAR             lname[16];
+    UNICODE_STRING    ul;
+    OBJECT_ATTRIBUTES oa;
+    HANDLE            h;
+    WCHAR             b;
+
+    for (b = L'A'; b <= L'Z'; b += 1) {
+        lname[0] = L'\\'; lname[1] = L'D'; lname[2] = L'o'; lname[3] = L's';
+        lname[4] = L'D'; lname[5] = L'e'; lname[6] = L'v'; lname[7] = L'i';
+        lname[8] = L'c'; lname[9] = L'e'; lname[10] = L's'; lname[11] = L'\\';
+        lname[12] = b; lname[13] = L':'; lname[14] = 0;
+        RtlInitUnicodeString(&ul, lname);
+        InitializeObjectAttributes(&oa, &ul, OBJ_CASE_INSENSITIVE, 0, 0);
+        if (NT_SUCCESS(ZwOpenSymbolicLinkObject(&h, GENERIC_READ, &oa))) {
+            ZwClose(h);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*  Aus DriverEntry, wenn usbnt beim Systemstart laeuft (Start 0 oder 1)
+ *  und NT noch keine Buchstaben vergeben hat: dann kommt
+ *  IoAssignDriveLetters noch.  */
 void
 ntum_buchstaben_einhaengen (void)
 {
@@ -1143,7 +1210,7 @@ ntum_nt_anlegen (ntum_einheit *E)
     PDEVICE_OBJECT    dev = 0;
     ntum_erweiterung *x;
     NTSTATUS          st;
-    ULONG             n;
+    ULONG             n, cdnr = 0;
     KIRQL             alt;
 
     if (!ntum_bereit) {
@@ -1185,6 +1252,7 @@ ntum_nt_anlegen (ntum_einheit *E)
         if (ci && ci->CdRomCount <= n) {
             ci->CdRomCount = n + 1;
         }
+        cdnr = n;   /* die Plattenschleife unten setzt n zurueck (n = 0 vor der Bedingung) */
         InterlockedIncrement((PLONG)&ntum_cd_angelegt);
         ntum_cdfs_sicherstellen();
     }
@@ -1228,8 +1296,13 @@ ntum_nt_anlegen (ntum_einheit *E)
     x = (ntum_erweiterung *)dev->DeviceExtension;
     memset(x, 0, sizeof(*x));
     x->Port.Kind   = NTU_PORT_PLATTE;
-    x->Port.Suffix = n;
-    x->Nummer      = n;
+    /*  Bei CDs die CdRom-Nummer, nicht n: die Plattenschleife oben setzt n
+     *  auch dann auf 0, wenn sie fuer ein CD gar nicht laeuft.  Mit 0
+     *  suchte der Haken an IoAssignDriveLetters unter \\Device\\CdRom0 --
+     *  das eingebaute CD-Laufwerk -- und hielt dessen D: fuer unseres
+     *  (beim Abziehen haette usbnt D: geloescht).  */
+    x->Port.Suffix = E->cd ? cdnr : n;
+    x->Nummer      = E->cd ? cdnr : n;
     x->Cd          = E->cd;
     x->E           = E;
     KeInitializeSpinLock(&x->Sperre);
@@ -1240,12 +1313,19 @@ ntum_nt_anlegen (ntum_einheit *E)
     dev->SectorSize     = E->cd ? 2048 : 512;
     dev->Flags         &= ~DO_DEVICE_INITIALIZING;
 
-    /*  Laufwerksbuchstabe.  Ein CD-Laufwerk, das vor IoAssignDriveLetters
-     *  entsteht, bekommt seinen Buchstaben von NT (es zaehlt in CdRomCount);
-     *  dann hier keinen zweiten (sonst D: und E: fuer dieselbe Scheibe).  */
+    /*  Laufwerksbuchstabe.  Vor IoAssignDriveLetters keinen: ein
+     *  CD-Laufwerk bekommt dort seinen von NT (es zaehlt in CdRomCount),
+     *  und ein Stick darf den eingebauten Laufwerken ihre gewohnten
+     *  Buchstaben nicht wegnehmen.  Der Haken klaert danach (s. oben).
+     *  Bereit zuerst setzen, dann wartet lesen -- beide verriegelt: so
+     *  klaert mindestens einer von beiden, und Vergeben verhindert den
+     *  zweiten Buchstaben.  */
 
-    if (!(x->Cd && ntum_hal_wartet)) {
+    InterlockedExchange(&x->Bereit, 1);
+    if (__sync_fetch_and_add(&ntum_hal_wartet, 0) == 0) {
         ntum_buchstabe_klaeren(x, &un);
+    } else {
+        ntu_printf("umass: Buchstabe nach IoAssignDriveLetters\n");
     }
 
     E->nt = dev;

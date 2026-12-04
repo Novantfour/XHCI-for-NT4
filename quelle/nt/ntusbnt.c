@@ -738,11 +738,14 @@ DriverEntry (PDRIVER_OBJECT drv, PUNICODE_STRING reg)
     ntu_printf("\r\n%s: FreeBSD-USB auf NT 4.0, Fassung %s\n", NTU_BAUART, NTU_DATEIFASSUNG);
     ntu_treiberobjekt = drv;
 
-    /*  Starttreiber (Start = 0)?  Dann vergibt NT nach den Starttreibern
-     *  die Laufwerksbuchstaben -- umass wartet fuer CDs darauf, damit
-     *  dieselbe Scheibe nicht zwei Buchstaben bekommt (ntumass.c).  */
+    /*  Beim Systemstart (Start 0 oder 1)?  Dann vergibt NT danach die
+     *  Laufwerksbuchstaben (IoAssignDriveLetters kommt nach den Start-
+     *  UND Systemtreibern) -- umass wartet darauf, damit dieselbe Scheibe
+     *  nicht zwei Buchstaben bekommt und ein Stick dem eingebauten
+     *  CD-Laufwerk nicht D: wegnimmt (ntumass.c).  */
     {
         extern void ntum_buchstaben_einhaengen (void);
+        extern int  ntum_buchstaben_vergeben (void);
         RTL_QUERY_REGISTRY_TABLE t[2];
         ULONG start = 3, vorgabe = 3;
         WCHAR pfad[260];
@@ -760,8 +763,13 @@ DriverEntry (PDRIVER_OBJECT drv, PUNICODE_STRING reg)
             t[0].DefaultLength = sizeof(ULONG);
             if (NT_SUCCESS(RtlQueryRegistryValues(RTL_REGISTRY_ABSOLUTE,
                                                   pfad, t, 0, 0)) &&
-                start == 0) {
-                ntum_buchstaben_einhaengen();
+                start <= 1) {
+                if (!ntum_buchstaben_vergeben()) {
+                    ntum_buchstaben_einhaengen();
+                    ntu_printf("usb: Laufwerksbuchstaben fuer USB erst nach IoAssignDriveLetters\n");
+                } else {
+                    ntu_printf("usb: NT hat schon Laufwerksbuchstaben vergeben -- USB vergibt sofort\n");
+                }
             }
         }
     }
@@ -915,6 +923,25 @@ DriverEntry (PDRIVER_OBJECT drv, PUNICODE_STRING reg)
      *  Neustart erst an), endet Setup mit "Interne Setup-Datenstrukturen
      *  sind beschaedigt (Phase 0)" -- HP EliteDesk 705 G5, mal ja, mal nein.
      *  Im fertig installierten System wird nie gewartet.  */
+#if defined(NTU_TEST_BOOTWARTEN)
+    /*  Nur zum Pruefen (EXTRA=-DNTU_TEST_BOOTWARTEN): wartet, bis USB-
+     *  Massenspeicher angehaengt sind -- so wie auf schneller echter
+     *  Hardware, wo Stick und CD-Laufwerk schon vor IoAssignDriveLetters
+     *  da sind.  In QEMU zaehlt USB sonst erst danach auf.  */
+    {
+        extern volatile LONG ntum_angehaengt;
+        LARGE_INTEGER t;
+        ULONG z;
+        t.QuadPart = -2500000;
+        for (z = 0; z < 20 * 4 && ntum_angehaengt < 2; z += 1) {
+            KeDelayExecutionThread(KernelMode, FALSE, &t);
+        }
+        t.QuadPart = -30000000;                     /* Nachlauf 3 s */
+        KeDelayExecutionThread(KernelMode, FALSE, &t);
+        ntu_printf("usb: Test: %d Massenspeicher vor IoAssignDriveLetters\n",
+                   (int)ntum_angehaengt);
+    }
+#endif
     if (ntu_hc_count != 0 &&
         (NT_SUCCESS(RtlCheckRegistryKey(RTL_REGISTRY_SERVICES, L"setupdd")) ||
          ntu_setup_laeuft())) {

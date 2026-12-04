@@ -1,3 +1,46 @@
+# Fassung 2026.12.04.76 -- USB-Laufwerke beim Booten: kein doppelter Buchstabe, D: bleibt
+
+**Meldung:** Ist beim Booten ein USB-Stick oder -CD-Laufwerk angesteckt,
+"verdraengt es D: und ist nochmal F:" (Treiber ueber die CD eingebunden,
+danach mit USBSETUP neu eingerichtet; E: ist ein virtuelles Laufwerk).
+
+**Ursache:** NT 4.0 ruft IoAssignDriveLetters in IoInitSystem erst NACH den
+Start- UND den Systemtreibern auf (SP6-Kern zerlegt: IopInitializeBootDrivers,
+IopInitializeSystemDrivers, ..., IoAssignDriveLetters).  usbnt haengte sich
+nur bei Start 0 davor; USBINST/USBSETUP richten Start 1 ein.  Auf schneller
+Hardware sind die USB-Laufwerke vor IoAssignDriveLetters angehaengt:
+
+- umass nahm sich sofort den ersten freien Buchstaben ab D:,
+- NT gab dem eingebauten CD-Laufwerk danach den naechsten freien,
+- und unserem CD-Laufwerk (es zaehlt fuer die ARC-Namen in CdRomCount)
+  noch einen zweiten.
+
+In QEMU nachgestellt (neuer Pruefschalter `EXTRA=-DNTU_TEST_BOOTWARTEN`:
+DriverEntry wartet, bis die USB-Massenspeicher angehaengt sind):
+vorher Stick D:, USB-CD E: und G:, IDE-CD F:; nachher IDE-CD D:, USB-CD E:,
+Stick F:, jedes einmal.  Ohne den Schalter (QEMU zaehlt USB spaeter auf):
+IDE-CD D:, Stick E:, USB-CD F:.  Nachtraeglich angesteckter Stick bekommt
+sofort seinen Buchstaben.
+
+**Aenderungen (ntumass.c, ntusbnt.c):**
+- Haken vor HalIoAssignDriveLetters bei Start 0 UND 1, sofern noch kein
+  \DosDevices\X: existiert (sonst -- Start von Hand -- sofort wie bisher).
+- Waehrend des Wartens bekommt KEIN USB-Laufwerk einen Buchstaben (bisher
+  nur CDs nicht); danach CD: der von NT, sonst der erste freie; Platte: der
+  erste freie.  Neue Marke `Bereit` gegen den Wettlauf Anlegen/Haken.
+- **HalDispatchTable** ueber `__imp__HalDispatchTable`: Das DDK deklariert
+  `extern PHAL_DISPATCH HalDispatchTable` ohne dllimport; in unserer
+  llvm-dlltool-Einfuhrbibliothek ist `_HalDispatchTable` ein Sprungstueck,
+  HALDISPATCH las dessen Befehlsbytes -- Stop 0x1E beim Einhaengen.  (Der
+  Start-0-Weg der CD-Einbindung hatte denselben Fehler.)  Andere
+  Datenexporte ohne dllimport: keine (alle .obj geprueft).
+- **CdRom-Nummer:** `x->Nummer` war bei CDs immer 0 (die Plattenschleife
+  setzt n vor ihrer Bedingung auf 0).  Der Haken suchte darum unter
+  `\Device\CdRom0` -- dem eingebauten Laufwerk -- und hielt dessen D: fuer
+  unseres; beim Abziehen haette usbnt D: geloescht.
+
+Werkzeuge unveraendert (2026.11.22.75).
+
 # Fassung 2026.11.22.75 -- Englisch, Sprachauswahl im Installer
 
 **Wunsch:** Alles fuer Benutzer auch auf Englisch; der Installer bekommt eine

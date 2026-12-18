@@ -46,6 +46,17 @@
  *  CDFS --, 2048-Byte-Sektoren, keine Partitionen, nur lesen.  Dazu die
  *  CD-Steuercodes, die CDFS und Programme benutzen (Inhaltsverzeichnis,
  *  letzte Sitzung, Geometrie, Pruefen, Sperren, Auswerfen).
+ *
+ *  Seit 2026.12.18 auch die Wege, auf denen Programme selbst mit dem
+ *  CD-Laufwerk sprechen (unter NT 4.0 sonst ueber cdrom.sys und scsiport):
+ *    IOCTL_SCSI_PASS_THROUGH(_DIRECT)  SCSI-Befehl durchreichen, mit Sense
+ *    IOCTL_SCSI_GET_ADDRESS            Port/Pfad/Ziel/LUN
+ *    IOCTL_CDROM_RAW_READ              2352-Byte-Sektoren (READ CD)
+ *    IOCTL_CDROM_READ_Q_CHANNEL        Q-Kanal (READ SUB-CHANNEL)
+ *  Ohne sie meldete z. B. SecuROM 4 "Original-CD einlegen", weil keine
+ *  einzige Subkanal-Abfrage das Laufwerk erreichte.  Der Pass-through ist
+ *  auf CD-Laufwerke beschraenkt und laesst keine Befehle durch, die ein
+ *  Medium beschreiben oder Firmware aendern (ntum_durch_erlaubt).
  */
 
 #include <sys/param.h>
@@ -68,6 +79,7 @@
 #include <dev/usb/usb_endian.h>
 #include <ober/ntkbdmou.h>
 #include <ntdddisk.h>
+#include <nt/ntgeschuetzt.h>
 
 #define NTUM_PUFFER       65536         /* je Uebertragung */
 
@@ -93,6 +105,39 @@ extern int ntu_helfer_melden (const char *text);
 #define NTUM_CD_RELEASE            NTUM_CD(0x0205, FILE_READ_ACCESS)
 #define NTUM_CD_FIND_NEW_DEVICES   NTUM_CD(0x0206, FILE_READ_ACCESS)
 #define NTUM_CD_TOC_GROESSE        804       /* sizeof(CDROM_TOC) */
+#define NTUM_CD_READ_Q_CHANNEL     NTUM_CD(0x000B, FILE_READ_ACCESS)
+#define NTUM_CD_RAW_READ           CTL_CODE(FILE_DEVICE_CD_ROM, 0x000F, METHOD_OUT_DIRECT, FILE_READ_ACCESS)
+#define NTUM_CD_ROH                2352      /* RAW_SECTOR_SIZE */
+
+/*  SCSI-Steuercodes (ntddscsi.h), seit NT 3.1 unveraendert.  */
+#define NTUM_SCSI_PASS_THROUGH          0x0004D004
+#define NTUM_SCSI_PASS_THROUGH_DIRECT   0x0004D014
+#define NTUM_SCSI_GET_ADDRESS           0x00041018
+
+/*  SCSI_PASS_THROUGH bzw. SCSI_PASS_THROUGH_DIRECT (x86, je 44 Byte):
+ *  gleich aufgebaut, nur steht bei _DIRECT statt DataBufferOffset ein
+ *  Zeiger auf den Puffer des Programms.  */
+typedef struct ntum_spt {
+    USHORT Length;
+    UCHAR  ScsiStatus;
+    UCHAR  PathId;
+    UCHAR  TargetId;
+    UCHAR  Lun;
+    UCHAR  CdbLength;
+    UCHAR  SenseInfoLength;
+    UCHAR  DataIn;                 /* 0 raus, 1 rein, 2 unbestimmt */
+    ULONG  DataTransferLength;
+    ULONG  TimeOutValue;
+    ULONG_PTR DataBuffer;          /* _DIRECT: Zeiger, sonst Versatz */
+    ULONG  SenseInfoOffset;
+    UCHAR  Cdb[16];
+} ntum_spt;
+typedef char ntum_spt_groesse[(sizeof(ntum_spt) == 44) ? 1 : -1];
+
+/*  Pfadnummer, die IOCTL_SCSI_GET_ADDRESS meldet: weit oberhalb der
+ *  scsiport-Nummern echter Adapter (0, 1, ...), damit nichts verwechselt
+ *  wird.  Ein \\.\ScsiN: dazu gibt es nicht.  */
+#define NTUM_SCSI_PORT_BASIS  0x20
 #define NTUM_ZEIT_BEFEHL  5000
 #define NTUM_ZEIT_DATEN   20000
 
@@ -169,6 +214,8 @@ struct ntum_softc {
     uint32_t              sc_tag;
     volatile int          sc_weg;
     uint8_t               sc_sense[3];        /* des letzten Befehls */
+    uint8_t               sc_sense_voll[18];  /* ganze Antwort von REQUEST SENSE */
+    uint32_t              sc_sense_n;         /* davon gueltig */
 
     ntum_einheit          sc_e[NTUM_MAX_LUN];
     int                   sc_anzahl;
@@ -419,11 +466,14 @@ ntum_sense (ntum_einheit *E)
 
     memset(s, 0, sizeof(s));
     sc->sc_sense[0] = sc->sc_sense[1] = sc->sc_sense[2] = 0;
+    sc->sc_sense_n = 0;
 
     if (ntum_befehl(sc, E->lun, cdb, 6, 0, s, 18, &ist, &st) == 0 && ist >= 14) {
         sc->sc_sense[0] = s[2] & 0x0F;
         sc->sc_sense[1] = s[12];
         sc->sc_sense[2] = s[13];
+        memcpy(sc->sc_sense_voll, s, sizeof(s));
+        sc->sc_sense_n = (ist > sizeof(s)) ? sizeof(s) : ist;
     }
 }
 
@@ -1236,9 +1286,15 @@ ntum_nt_anlegen (ntum_einheit *E)
         for (n = k0; n < k0 + 16; n += 1) {
             ntu_wsprintf(dname, 32, L"\\Device\\CdRom%u", n);
             RtlInitUnicodeString(&un, dname);
+            /*  Nur FILE_REMOVABLE_MEDIA, wie cdrom.sys: mit
+             *  FILE_READ_ONLY_DEVICE liesse sich das Laufwerk nicht mit
+             *  Schreibzugriff oeffnen, und den verlangen Programme fuer
+             *  IOCTL_SCSI_PASS_THROUGH.  Beschreiben laesst sich die CD
+             *  trotzdem nicht: CDFS schreibt nicht, und der Pass-through
+             *  weist Schreibbefehle ab (ntum_durch_erlaubt).  */
             st = IoCreateDevice(NtuDriverObject, sizeof(ntum_erweiterung), &un,
                                 FILE_DEVICE_CD_ROM,
-                                FILE_REMOVABLE_MEDIA | FILE_READ_ONLY_DEVICE,
+                                FILE_REMOVABLE_MEDIA,
                                 FALSE, &dev);
             if (NT_SUCCESS(st)) break;
             if (st != STATUS_OBJECT_NAME_COLLISION) {
@@ -1408,9 +1464,15 @@ ntum_irp (PDEVICE_OBJECT dev, PIRP irp)
     }
 
     /*  Dateisysteme pruefen nach einem Wechsel selbst; bis dahin nichts
-     *  annehmen, ausser die Anfrage darf ausdruecklich durch.  */
+     *  annehmen, ausser die Anfrage darf ausdruecklich durch.  Ein
+     *  durchgereichter SCSI-Befehl gehoert nicht zum Dateisystem -- wie
+     *  bei scsiport geht er immer ans Laufwerk (sonst saehe ein Programm
+     *  nach einem Medienwechsel nie die UNIT ATTENTION).  */
 
-    if ((dev->Flags & DO_VERIFY_VOLUME) && !(sl->Flags & SL_OVERRIDE_VERIFY_VOLUME)) {
+    if ((dev->Flags & DO_VERIFY_VOLUME) && !(sl->Flags & SL_OVERRIDE_VERIFY_VOLUME) &&
+        !(sl->MajorFunction == IRP_MJ_DEVICE_CONTROL &&
+          (sl->Parameters.DeviceIoControl.IoControlCode == NTUM_SCSI_PASS_THROUGH ||
+           sl->Parameters.DeviceIoControl.IoControlCode == NTUM_SCSI_PASS_THROUGH_DIRECT))) {
         return ntum_fertig(irp, STATUS_VERIFY_REQUIRED, 0);
     }
 
@@ -1526,6 +1588,251 @@ ntum_sicher_entfernen (ntum_einheit *E, PIRP irp)
     }
 }
 
+/* ====================================================================
+ *  Programme sprechen selbst mit dem CD-Laufwerk
+ *
+ *  Unter NT 4.0 geht das ueber cdrom.sys und scsiport; Kopierschutz,
+ *  Brenn- und Auslesewerkzeuge, CD-Spieler nutzen diese Wege.  Hier
+ *  dieselben Steuercodes, im Arbeitsfaden ueber denselben Bulk-Only-Kanal
+ *  wie alles andere -- der Reihe nach, nie gleichzeitig mit dem
+ *  Dateisystem.
+ * ==================================================================== */
+
+/*  Befehle, die NICHT durchgereicht werden: alles, was ein Medium
+ *  beschreibt, loescht oder die Firmware aendert.  Der Treiber stellt nur
+ *  lesende CD-Laufwerke bereit; ein Brenner am Pass-through waere unter
+ *  NT 4.0 fuer jeden Benutzer offen (die Geraete haben keine eigene
+ *  Zugriffsliste).  Datenausgang nur fuer MODE SELECT (Blockgroesse,
+ *  Lesegeschwindigkeit -- aeltere Programme lesen so roh).  */
+
+static int
+ntum_durch_erlaubt (const uint8_t *cdb, int raus)
+{
+    switch (cdb[0]) {
+        case 0x04:      /* FORMAT UNIT */
+        case 0x0A:      /* WRITE(6) */
+        case 0x2A:      /* WRITE(10) */
+        case 0x2E:      /* WRITE AND VERIFY(10) */
+        case 0x3B:      /* WRITE BUFFER (Firmware) */
+        case 0x53:      /* RESERVE TRACK */
+        case 0x54:      /* SEND OPC INFORMATION */
+        case 0x5B:      /* CLOSE TRACK/SESSION */
+        case 0x5D:      /* SEND CUE SHEET */
+        case 0xA1:      /* BLANK */
+        case 0xAA:      /* WRITE(12) */
+        case 0xAE:      /* WRITE AND VERIFY(12) */
+        case 0xBF:      /* SEND DVD STRUCTURE */
+            return 0;
+    }
+    if (raus && cdb[0] != 0x15 && cdb[0] != 0x55) {     /* MODE SELECT(6/10) */
+        return 0;
+    }
+    return 1;
+}
+
+/*  IOCTL_SCSI_PASS_THROUGH und _DIRECT.  Geprueft ist der Aufbau schon in
+ *  ntum_ioctl (im Zusammenhang des Aufrufers); bei _DIRECT ist der Puffer
+ *  des Programms dort gesperrt und haengt als MDL an der Anfrage.
+ *
+ *  Wie scsiport: die Anfrage selbst gelingt, wenn der Befehl das Laufwerk
+ *  erreicht hat; ob das Laufwerk ihn ausgefuehrt hat, steht in
+ *  ScsiStatus (0 gut, 2 CHECK CONDITION) und im Sense.  */
+
+static void
+ntum_durchreichen (ntum_einheit *E, PIRP irp, int direkt)
+{
+    struct ntum_softc *sc = E->sc;
+    PIO_STACK_LOCATION sl = IoGetCurrentIrpStackLocation(irp);
+    ULONG              aus = sl->Parameters.DeviceIoControl.OutputBufferLength;
+    ntum_spt          *s  = (ntum_spt *)irp->AssociatedIrp.SystemBuffer;
+    uint32_t           lang = s->DataTransferLength, ist = 0, n;
+    int                raus = (s->DataIn == 0) && lang != 0;
+    uint8_t           *daten = 0, st = 0;
+    ULONG_PTR          info;
+
+    if (lang != 0) {
+        daten = direkt ? (uint8_t *)MmGetSystemAddressForMdl(irp->MdlAddress)
+                       : (uint8_t *)s + s->DataBuffer;
+        if (daten == 0) {
+            ntum_fertig(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
+            return;
+        }
+        if (raus) {
+            memcpy(sc->sc_puffer, daten, lang);
+        } else {
+            memset(sc->sc_puffer, 0, lang);
+        }
+    }
+
+    sc->sc_sense_n = 0;
+    if (ntum_befehl(sc, E->lun, s->Cdb, s->CdbLength, raus, sc->sc_puffer, lang,
+                    &ist, &st) != 0) {
+        ntum_fertig(irp, sc->sc_weg ? STATUS_DEVICE_DOES_NOT_EXIST
+                                    : STATUS_IO_DEVICE_ERROR, 0);
+        return;
+    }
+    if (ist > lang) ist = lang;
+
+    if (st != 0) {
+        ntum_sense(E);
+    }
+
+    if (lang != 0 && !raus && ist != 0) {
+        memcpy(daten, sc->sc_puffer, ist);
+    }
+
+    s->ScsiStatus         = st ? 0x02 : 0x00;   /* CHECK CONDITION */
+    s->DataTransferLength = ist;
+
+    info = sizeof(*s);
+    if (st != 0 && s->SenseInfoLength != 0 && sc->sc_sense_n != 0) {
+        n = (s->SenseInfoLength < sc->sc_sense_n) ? s->SenseInfoLength : sc->sc_sense_n;
+        memcpy((uint8_t *)s + s->SenseInfoOffset, sc->sc_sense_voll, n);
+        s->SenseInfoLength = (UCHAR)n;
+        if (s->SenseInfoOffset + n > info) info = s->SenseInfoOffset + n;
+    } else {
+        s->SenseInfoLength = 0;
+    }
+    if (!direkt && lang != 0 && !raus && s->DataBuffer + ist > info) {
+        info = s->DataBuffer + ist;
+    }
+    if (info > aus) info = aus;
+
+    ntum_fertig(irp, STATUS_SUCCESS, info);
+}
+
+/*  IOCTL_CDROM_RAW_READ: RAW_READ_INFO { DiskOffset (Vielfaches von 2048),
+ *  SectorCount, TrackMode } -> je Sektor 2352 Byte, wie cdrom.sys mit
+ *  READ CD.  TrackMode 0 YellowMode2, 1 XAForm2, 2 CDDA.  */
+
+static void
+ntum_roh_lesen (ntum_einheit *E, PIRP irp)
+{
+    struct ntum_softc *sc = E->sc;
+    PIO_STACK_LOCATION sl = IoGetCurrentIrpStackLocation(irp);
+    uint8_t           *ein = (uint8_t *)irp->AssociatedIrp.SystemBuffer;
+    ULONG              aus = sl->Parameters.DeviceIoControl.OutputBufferLength;
+    LONGLONG           ab;
+    uint32_t           lba, anzahl, modus, stueck, ist = 0, fertig = 0;
+    uint8_t           *mem, cdb[12];
+    int                r;
+
+    if (sl->Parameters.DeviceIoControl.InputBufferLength < 16 || ein == 0) {
+        ntum_fertig(irp, STATUS_INVALID_PARAMETER, 0);
+        return;
+    }
+    memcpy(&ab, ein, 8);
+    anzahl = ntum_le32(ein + 8);
+    modus  = ntum_le32(ein + 12);
+
+    if (ab < 0 || (ab % 2048) != 0 || modus > 2 || anzahl == 0 ||
+        anzahl > 0x7FFFFFFF / NTUM_CD_ROH) {
+        ntum_fertig(irp, STATUS_INVALID_PARAMETER, 0);
+        return;
+    }
+    if (aus < anzahl * NTUM_CD_ROH || irp->MdlAddress == 0) {
+        ntum_fertig(irp, STATUS_BUFFER_TOO_SMALL, 0);
+        return;
+    }
+    if (!E->medium) {
+        ntum_fertig(irp, STATUS_NO_MEDIA_IN_DEVICE, 0);
+        return;
+    }
+    mem = (uint8_t *)MmGetSystemAddressForMdl(irp->MdlAddress);
+    if (mem == 0) {
+        ntum_fertig(irp, STATUS_INSUFFICIENT_RESOURCES, 0);
+        return;
+    }
+    lba = (uint32_t)(ab / 2048);
+
+    while (anzahl != 0) {
+        stueck = NTUM_PUFFER / NTUM_CD_ROH;
+        if (stueck > anzahl) stueck = anzahl;
+
+        memset(cdb, 0, sizeof(cdb));
+        cdb[0] = 0xBE;                                       /* READ CD */
+        cdb[1] = (uint8_t)((modus == 2 ? 1 : modus == 0 ? 3 : 5) << 2);
+        cdb[2] = (uint8_t)(lba >> 24); cdb[3] = (uint8_t)(lba >> 16);
+        cdb[4] = (uint8_t)(lba >> 8);  cdb[5] = (uint8_t)lba;
+        cdb[6] = (uint8_t)(stueck >> 16); cdb[7] = (uint8_t)(stueck >> 8);
+        cdb[8] = (uint8_t)stueck;
+        cdb[9] = (modus == 2) ? 0x10 : 0xF8;    /* Audio: Nutzdaten; sonst Sync,
+                                                    Kopf, Nutzdaten, EDC/ECC */
+        r = ntum_scsi(E, cdb, 12, 0, sc->sc_puffer, stueck * NTUM_CD_ROH, &ist);
+        if (r != 0 || ist != stueck * NTUM_CD_ROH) {
+            break;
+        }
+        memcpy(mem + fertig, sc->sc_puffer, ist);
+        fertig += ist;
+        lba    += stueck;
+        anzahl -= stueck;
+    }
+
+    if (anzahl != 0) {
+        ntum_fertig(irp, sc->sc_weg || ntum_leer(sc) ? STATUS_NO_MEDIA_IN_DEVICE
+                         : (sc->sc_sense[0] == 0x05) ? STATUS_INVALID_DEVICE_REQUEST
+                         : STATUS_IO_DEVICE_ERROR, fertig);
+        return;
+    }
+    ntum_fertig(irp, STATUS_SUCCESS, fertig);
+}
+
+/*  IOCTL_CDROM_READ_Q_CHANNEL: CDROM_SUB_Q_DATA_FORMAT { Format, Track }
+ *  -> SUB_Q_CURRENT_POSITION (1, 16 Byte), SUB_Q_MEDIA_CATALOG_NUMBER
+ *  (2, 24 Byte) oder SUB_Q_TRACK_ISRC (3, 24 Byte).  READ SUB-CHANNEL mit
+ *  MSF-Adressen, die Antwort hat schon den Aufbau der Strukturen.  */
+
+static void
+ntum_q_kanal (ntum_einheit *E, PIRP irp)
+{
+    struct ntum_softc *sc = E->sc;
+    PIO_STACK_LOCATION sl = IoGetCurrentIrpStackLocation(irp);
+    uint8_t           *p  = (uint8_t *)irp->AssociatedIrp.SystemBuffer;
+    ULONG              aus = sl->Parameters.DeviceIoControl.OutputBufferLength;
+    uint8_t            cdb[10], format, spur;
+    uint32_t           soll, ist = 0;
+    int                r;
+
+    if (sl->Parameters.DeviceIoControl.InputBufferLength < 2 || p == 0) {
+        ntum_fertig(irp, STATUS_INVALID_PARAMETER, 0);
+        return;
+    }
+    format = p[0];
+    spur   = p[1];
+    if (format < 1 || format > 3) {
+        ntum_fertig(irp, STATUS_INVALID_PARAMETER, 0);
+        return;
+    }
+    soll = (format == 1) ? 16 : 24;
+    if (aus < soll) {
+        ntum_fertig(irp, STATUS_BUFFER_TOO_SMALL, 0);
+        return;
+    }
+    if (!E->medium) {
+        ntum_fertig(irp, STATUS_NO_MEDIA_IN_DEVICE, 0);
+        return;
+    }
+
+    memset(cdb, 0, sizeof(cdb));
+    cdb[0] = 0x42;                                      /* READ SUB-CHANNEL */
+    cdb[1] = 0x02;                                      /* MSF */
+    cdb[2] = 0x40;                                      /* SubQ */
+    cdb[3] = format;
+    cdb[6] = spur;
+    cdb[8] = (uint8_t)soll;
+
+    memset(sc->sc_puffer, 0, soll);
+    r = ntum_scsi(E, cdb, 10, 0, sc->sc_puffer, soll, &ist);
+    if (r != 0 || ist < 4) {
+        ntum_fertig(irp, ntum_leer(sc) ? STATUS_NO_MEDIA_IN_DEVICE
+                                       : STATUS_IO_DEVICE_ERROR, 0);
+        return;
+    }
+    if (ist > soll) ist = soll;
+    memcpy(p, sc->sc_puffer, ist);
+    ntum_fertig(irp, STATUS_SUCCESS, ist);
+}
+
 static void
 ntum_cd_befehl (ntum_einheit *E, PIRP irp)
 {
@@ -1538,6 +1845,19 @@ ntum_cd_befehl (ntum_einheit *E, PIRP irp)
     int                r;
 
     memset(cdb, 0, sizeof(cdb));
+
+    if (code == NTUM_SCSI_PASS_THROUGH || code == NTUM_SCSI_PASS_THROUGH_DIRECT) {
+        ntum_durchreichen(E, irp, code == NTUM_SCSI_PASS_THROUGH_DIRECT);
+        return;
+    }
+    if (code == NTUM_CD_RAW_READ) {
+        ntum_roh_lesen(E, irp);
+        return;
+    }
+    if (code == NTUM_CD_READ_Q_CHANNEL) {
+        ntum_q_kanal(E, irp);
+        return;
+    }
 
     if (code == IOCTL_DISK_EJECT_MEDIA || code == NTUM_STORAGE_EJECT_MEDIA) {
         if (E->cd) {
@@ -1689,6 +2009,107 @@ ntum_bearbeiten (ntum_einheit *E, PIRP irp)
     }
 }
 
+/*  Im Zusammenhang des Aufrufers (PASSIVE_LEVEL): Aufbau einer
+ *  SCSI_PASS_THROUGH(_DIRECT)-Anfrage pruefen, wie scsiport es tut.
+ *  Bei _DIRECT den Puffer des Programms sperren; die MDL haengt danach an
+ *  irp->MdlAddress, und der E/A-Verwalter gibt sie beim Abschliessen
+ *  selbst wieder frei (MmUnlockPages, IoFreeMdl).  */
+
+/*  Obergrenze fuer Zeiger aus dem Benutzerbereich: MmUserProbeAddress
+ *  ueber den Einfuhreintrag, wie bei HalDispatchTable (s. dort) -- ein
+ *  Datenexport ohne dllimport laese mit unserer Einfuhrbibliothek die
+ *  Bytes des Sprungstuecks.  __imp__MmUserProbeAddress zeigt nach dem
+ *  Laden auf die Kernvariable (ULONG).  */
+extern ULONG *_imp__MmUserProbeAddress;
+#define NTUM_BENUTZER_GRENZE  (*_imp__MmUserProbeAddress)
+
+typedef struct ntum_sperren_arg {
+    PMDL            mdl;
+    KPROCESSOR_MODE modus;
+    LOCK_OPERATION  art;
+} ntum_sperren_arg;
+
+static void __stdcall
+ntum_sperren (void *a)
+{
+    ntum_sperren_arg *s = (ntum_sperren_arg *)a;
+    MmProbeAndLockPages(s->mdl, s->modus, s->art);
+}
+
+static NTSTATUS
+ntum_durch_pruefen (PIRP irp, PIO_STACK_LOCATION sl, int direkt)
+{
+    ULONG     ein = sl->Parameters.DeviceIoControl.InputBufferLength;
+    ULONG     aus = sl->Parameters.DeviceIoControl.OutputBufferLength;
+    ntum_spt *s   = (ntum_spt *)irp->AssociatedIrp.SystemBuffer;
+    ULONG     lang;
+    int       raus;
+
+    if (s == 0 || ein < sizeof(*s) || s->Length != sizeof(*s)) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if (aus < sizeof(*s)) {
+        return STATUS_BUFFER_TOO_SMALL;
+    }
+    if (s->CdbLength == 0 || s->CdbLength > 16 || s->DataIn > 2) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    lang = s->DataTransferLength;
+    raus = (s->DataIn == 0) && lang != 0;
+    if (lang > NTUM_PUFFER) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if (s->SenseInfoLength != 0 &&
+        (s->SenseInfoOffset < sizeof(*s) ||
+         s->SenseInfoOffset > aus || s->SenseInfoLength > aus - s->SenseInfoOffset)) {
+        return STATUS_INVALID_PARAMETER;
+    }
+    if (!ntum_durch_erlaubt(s->Cdb, raus)) {
+        ntu_printf("umass: Pass-through: Befehl %02x abgewiesen (schreibt/Firmware)\n", s->Cdb[0]);
+        return STATUS_ACCESS_DENIED;
+    }
+    if (lang == 0) {
+        return STATUS_SUCCESS;
+    }
+
+    if (!direkt) {
+        /*  Daten im selben Puffer hinter dem Kopf: rein -> in den
+         *  Ausgabepuffer, raus -> aus dem Eingabepuffer.  */
+        ULONG grenze = raus ? ein : aus;
+        if (s->DataBuffer < sizeof(*s) || s->DataBuffer > grenze ||
+            lang > grenze - s->DataBuffer) {
+            return STATUS_INVALID_PARAMETER;
+        }
+        return STATUS_SUCCESS;
+    }
+
+    {
+        ntum_sperren_arg a;
+        ULONG_PTR        va = s->DataBuffer;
+
+        if (irp->RequestorMode != KernelMode &&
+            (va + lang < va || va + lang > (ULONG_PTR)NTUM_BENUTZER_GRENZE)) {
+            return STATUS_INVALID_USER_BUFFER;
+        }
+        if (irp->MdlAddress != 0) {
+            return STATUS_INVALID_PARAMETER;
+        }
+        a.mdl = IoAllocateMdl((PVOID)va, lang, FALSE, FALSE, irp);
+        if (a.mdl == 0) {
+            return STATUS_INSUFFICIENT_RESOURCES;
+        }
+        a.modus = irp->RequestorMode;
+        a.art   = raus ? IoReadAccess : IoWriteAccess;
+        if (ntu_geschuetzt(ntum_sperren, &a) != 0) {
+            /*  Ungueltiger Zeiger: MmProbeAndLockPages hat nichts gesperrt.  */
+            irp->MdlAddress = 0;
+            IoFreeMdl(a.mdl);
+            return STATUS_INVALID_USER_BUFFER;
+        }
+    }
+    return STATUS_SUCCESS;
+}
+
 NTSTATUS
 ntum_ioctl (PDEVICE_OBJECT dev, PIRP irp)
 {
@@ -1698,7 +2119,7 @@ ntum_ioctl (PDEVICE_OBJECT dev, PIRP irp)
     PVOID              p   = irp->AssociatedIrp.SystemBuffer;
     ntum_einheit      *E;
     uint32_t           bloecke, start, laenge, bs;
-    uint8_t            typ;
+    uint8_t            typ, lun;
     int                schutz, medium;
     KIRQL              alt;
 
@@ -1714,6 +2135,7 @@ ntum_ioctl (PDEVICE_OBJECT dev, PIRP irp)
     bs      = E ? E->blockgroesse : 512;
     typ     = E ? E->part_typ : 0;
     schutz  = E ? E->schreibschutz : 0;
+    lun     = E ? E->lun : 0;
     KeReleaseSpinLock(&x->Sperre, alt);
 
     switch (sl->Parameters.DeviceIoControl.IoControlCode) {
@@ -1724,10 +2146,43 @@ ntum_ioctl (PDEVICE_OBJECT dev, PIRP irp)
         case NTUM_CD_GET_LAST_SESSION:
         case NTUM_CD_EJECT_MEDIA:
         case NTUM_CD_LOAD_MEDIA:
+        case NTUM_CD_RAW_READ:
+        case NTUM_CD_READ_Q_CHANNEL:
             if (!x->Cd) {
                 return ntum_fertig(irp, STATUS_INVALID_DEVICE_REQUEST, 0);
             }
             return ntum_irp(dev, irp);
+
+        /*  Durchreichen: nur CD-Laufwerke (s. ntum_durch_erlaubt).  */
+        case NTUM_SCSI_PASS_THROUGH:
+        case NTUM_SCSI_PASS_THROUGH_DIRECT: {
+            NTSTATUS st;
+            if (!x->Cd) {
+                return ntum_fertig(irp, STATUS_INVALID_DEVICE_REQUEST, 0);
+            }
+            st = ntum_durch_pruefen(irp, sl, sl->Parameters.DeviceIoControl.IoControlCode
+                                             == NTUM_SCSI_PASS_THROUGH_DIRECT);
+            if (st != STATUS_SUCCESS) {
+                return ntum_fertig(irp, st, 0);
+            }
+            return ntum_irp(dev, irp);
+        }
+
+        case NTUM_SCSI_GET_ADDRESS: {
+            /*  SCSI_ADDRESS { Length, PortNumber, PathId, TargetId, Lun }  */
+            uint8_t *a = (uint8_t *)p;
+            if (!x->Cd) {
+                return ntum_fertig(irp, STATUS_INVALID_DEVICE_REQUEST, 0);
+            }
+            if (aus < 8) {
+                return ntum_fertig(irp, STATUS_BUFFER_TOO_SMALL, 0);
+            }
+            memset(a, 0, 8);
+            a[0] = 8;
+            a[4] = (uint8_t)(NTUM_SCSI_PORT_BASIS + x->Nummer);
+            a[7] = lun;
+            return ntum_fertig(irp, STATUS_SUCCESS, 8);
+        }
 
         /*  Sicher entfernen.  Durch die Warteschlange, nicht hier: der
          *  Arbeitsfaden arbeitet die Auftraege der Reihe nach ab, also ist

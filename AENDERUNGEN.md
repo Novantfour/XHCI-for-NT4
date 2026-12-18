@@ -1,3 +1,60 @@
+# Fassung 2026.12.18.1 -- CD-Laufwerk: SCSI-Pass-through, Rohlesen, Q-Kanal (Zwischenstand)
+
+**Meldung:** SpellForce (SecuROM 4.x) meldet an einer USB-CD (ZeroDisc,
+Abbild mit Subkanal) "Bitte legen Sie die Original-CD ein".
+
+**Befund:** Bei der Pruefung kamen am Laufwerk nur READ TOC und READ(10)
+an -- kein einziger Subkanal- oder Rohlesebefehl.  `ntumass.c` beantwortete
+alle Steuercodes ausser Inhaltsverzeichnis, Sitzung, Geometrie, Pruefen,
+Sperren und Auswerfen mit STATUS_INVALID_DEVICE_REQUEST; gemessen mit
+`pruefstand/scsi/sptitest.c` (alle Wege Fehler 1).
+
+**Aenderungen:**
+- `ntumass.c`, nur CD-Laufwerke:
+  - `IOCTL_SCSI_PASS_THROUGH` und `_DIRECT`: Befehl ueber den Bulk-Only-
+    Kanal im Arbeitsfaden, ScsiStatus und ganzer Sense (REQUEST SENSE, 18
+    Byte) zurueck, wie scsiport.  Bis 64 KB je Befehl.  Abgewiesen
+    (STATUS_ACCESS_DENIED): alles, was ein Medium beschreibt oder die
+    Firmware aendert (WRITE*, WRITE BUFFER, FORMAT, BLANK, CLOSE/RESERVE
+    TRACK, SEND CUE SHEET/OPC/DVD STRUCTURE); Datenausgang nur fuer MODE
+    SELECT.  Unter NT 4.0 haben die Geraete keine eigene Zugriffsliste.
+  - `_DIRECT`: Puffer des Programms im Zusammenhang des Aufrufers mit
+    IoAllocateMdl/MmProbeAndLockPages gesperrt (MDL an irp->MdlAddress, der
+    E/A-Verwalter gibt sie frei).  Gegen ungueltige Zeiger ein Ausnahmerahmen
+    von Hand (`quelle/nt/ntgeschuetzt.c`): `__try` geht nicht, clang-cl
+    braucht dafuer `_except_handler3`, den NT 4.0 nicht exportiert.
+    Obergrenze ueber `__imp__MmUserProbeAddress` (Datenexport, s. 76).
+  - `IOCTL_SCSI_GET_ADDRESS` (Port 0x20 + Nummer), `IOCTL_CDROM_RAW_READ`
+    (READ CD, 2352 Byte, Modi YellowMode2/XAForm2/CDDA wie cdrom.sys),
+    `IOCTL_CDROM_READ_Q_CHANNEL` (READ SUB-CHANNEL, Formate 1-3).
+  - Durchgereichte Befehle haengen nicht an DO_VERIFY_VOLUME.
+  - CD-Geraet ohne FILE_READ_ONLY_DEVICE (wie cdrom.sys); Schreiben bleibt
+    durch `schreibschutz` und den Pass-through-Filter ausgeschlossen.
+- `bau-frei.sh` + `quelle/nt/ntfreivorab.h`: mit neueren mingw-Koepfen
+  (ziglang 0.15) doppelte `_InterlockedBitTestAndSet@8` -- intrin-impl.h und
+  wdm.h definieren sie beide; vorab eingebunden, damit nur die aus wdm.h gilt.
+
+**Geprueft** (Bau ohne DDK, `bau-frei.sh`, Einfuhren gegen NTOSKRNL.EXE,
+HAL.DLL und HALMPSA.DLL der Zielmaschine; echte Maschine, NT 4.0 SP6,
+ZeroDisc als F:): Treiber laedt, CDFS und Explorer wie vorher;
+GET_ADDRESS, READ_Q_CHANNEL, Pass-through INQUIRY / READ SUB-CHANNEL /
+READ CD + Q / `_DIRECT` roh + P-W (2448 Byte), Sense 05/21/00 hinter dem
+Ende, WRITE(10) abgewiesen.  RAW_READ auf der Mode-1-Daten-CD: Laufwerk
+weist Mode-2/Audio ab (wie ein echtes).  Ungueltiger Zeiger bei `_DIRECT`
+noch NICHT an der Maschine geprueft (`sptitest F boese`).
+
+**Noch offen -- SecuROM:** Auch mit diesem Treiber schickt SecuROM keinen
+Subkanalbefehl.  `pruefstand/scsi/scsiports.c` zeigt warum vermutlich:
+echte und virtuelle CDs haengen an einem scsiport (`\\.\Scsi2:` mit
+"WECHSLER VIRTUAL CD-ROM"), unser F: meldet Port 34 ohne `\\.\Scsi34:`.
+Naechster Schritt: ein Port-Geraet `\\.\ScsiN:` (N = ScsiPortCount) mit
+`IOCTL_SCSI_GET_INQUIRY_DATA`, `GET_CAPABILITIES` und Pass-through nach
+Pfad/Ziel/LUN.
+
+Binaerdatei: `bin/2026.12.18.1/usbnt.sys` = die an der Maschine geprueften
+Bytes (MD5 665a7aa21926c023097418a5b4a229e6).  Installer-Pakete unveraendert
+(weiter 2026.12.04.76).
+
 # Fassung 2026.12.04.76 -- USB-Laufwerke beim Booten: kein doppelter Buchstabe, D: bleibt
 
 **Meldung:** Ist beim Booten ein USB-Stick oder -CD-Laufwerk angesteckt,

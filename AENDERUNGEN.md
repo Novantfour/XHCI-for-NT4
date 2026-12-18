@@ -21,8 +21,16 @@ alle anderen Pass-through-Pruefungen wie zuvor.  `sptitest` nimmt jetzt
 auch `ScsiN:` als Ziel; neu `pruefstand/scsi/ereignis.c` (Ereignisprotokoll
 der letzten N Minuten lesen).
 
-Binaerdatei: `bin/2026.12.18.4/usbnt.sys` (MD5 1b82766560fad42b3e52daeade2a4cd5).
-Fassungen 2026.12.18.1 bis .3 nicht mehr verwenden.
+Binaerdateien: `bin/2026.12.18.4/` -- alle fuenf Treiber (usbnt, uhcint,
+ohcint, ehcint, xhcint) mit Dateifassung 2026.12.18.4 und der NSIS-Installer
+`usbnt-setup-2026.12.18.4.exe`; usbnt.sys MD5 ebefacfc4a48570d2b21f80ebca043d0.
+Geprueft wurde derselbe Code mit der Bauvorgabe "2026.12.18.1" als
+Dateifassung (MD5 1b82766560fad42b3e52daeade2a4cd5); er unterscheidet sich
+nur in Zeichenkettenadressen.  Fassungen 2026.12.18.1 bis .3 nicht mehr
+verwenden.  `installer-nsis/bau-nsis.sh` baut jetzt standardmaessig diese
+Fassung.  Die Installer-Bytes von usbnt.sys (ebefacfc...) liefen nach einem
+Neustart an der echten Maschine: sptitest an F: und an Scsi3: wie oben,
+Laufwerk F: eingehaengt.
 
 # Fassung 2026.12.18.3 -- CD-Laufwerk in DEVICEMAP\Scsi, IOCTL_STORAGE_*, Steuercode-Zaehler
 

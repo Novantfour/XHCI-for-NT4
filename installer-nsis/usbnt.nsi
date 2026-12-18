@@ -19,13 +19,16 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel admin
 
 !ifndef FASSUNG
-  !define FASSUNG "2026.12.04.76"
+  !define FASSUNG "2026.12.18.6"
 !endif
 !ifndef TREIBER                      ; Ordner mit usbnt/uhcint/ohcint/ehcint/xhcint.sys
   !define TREIBER "..\bin\${FASSUNG}"
 !endif
 !ifndef PAKET                        ; Ordner mit USBINST.EXE und den Werkzeugen
   !define PAKET "..\installer-mit-werkzeugen"
+!endif
+!ifndef XBOX                         ; Gamepad-Paket: USBXBOX.SYS, XBOXINST, usbjoy
+  !define XBOX "..\installer-xbox"
 !endif
 
 !define NAME      "FreeBSD-USB für NT 4.0"    ; Uninstall-Eintrag (sprachneutral genug)
@@ -55,6 +58,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright"  "BSD license (FreeBSD USB stack)"
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
 !include "FileFunc.nsh"
 !include "TextFunc.nsh"
 !include "WordFunc.nsh"
@@ -112,6 +116,14 @@ LangString D_TREIBER ${LANG_GERMAN}  "Der Treiber in allen fünf Fassungen (die g
 LangString D_TREIBER ${LANG_ENGLISH} "The driver in all five variants (the chosen one is installed), USBINST/USBSETUP, tabs for mouse buttons and special keys."
 LangString D_PCI ${LANG_GERMAN}  "PCISCAN.SYS (Dienst PciScan, startet automatisch) und der Gerätemanager mit PCI-Namen. Ohne ihn zeigt der Gerätemanager keine PCI-Geräte."
 LangString D_PCI ${LANG_ENGLISH} "PCISCAN.SYS (PciScan service, starts automatically) and the Device Manager with PCI names. Without it the Device Manager shows no PCI devices."
+LangString SEC_XBOX ${LANG_GERMAN}  "Gamepads (Xbox-Controller)"
+LangString SEC_XBOX ${LANG_ENGLISH} "Gamepads (Xbox controllers)"
+LangString D_XBOX ${LANG_GERMAN}  "Xbox 360, Xbox One und Series X|S (Kabel) sowie HID-Gamepads als Windows-Joystick, mit Vibration. Nur mit USBNT (alle Controller)."
+LangString D_XBOX ${LANG_ENGLISH} "Xbox 360, Xbox One and Series X|S (wired) plus HID gamepads as Windows joysticks, with rumble. Only with USBNT (all controllers)."
+LangString M_XBOX_EINZELN ${LANG_GERMAN}  "Gamepads nicht eingerichtet: USBXBOX.SYS braucht USBNT (alle Controller), nicht die Einzelbauform. Der USB-Treiber selbst ist eingerichtet."
+LangString M_XBOX_EINZELN ${LANG_ENGLISH} "Gamepads not installed: USBXBOX.SYS needs USBNT (all controllers), not a single-type driver. The USB driver itself is installed."
+LangString M_XBOX_FEHLER ${LANG_GERMAN}  "XBOXINST meldet einen Fehler ($R0). Einzelheiten in der Liste. Der USB-Treiber selbst ist eingerichtet."
+LangString M_XBOX_FEHLER ${LANG_ENGLISH} "XBOXINST reports an error ($R0). Details in the list. The USB driver itself is installed."
 LangString D_WERKZEUGE ${LANG_GERMAN}  "USBTASTEN (USB-Laufwerk sicher entfernen, Medien- und Sondertasten), USBTEST, USBGERAET, USBDRUCK. Der Treiber braucht sie nicht."
 LangString D_WERKZEUGE ${LANG_ENGLISH} "USBTASTEN (safely remove USB drives, media and special keys), USBTEST, USBGERAET, USBDRUCK. The driver does not need them."
 
@@ -254,6 +266,20 @@ Section "$(SEC_PCI)" SecPciScan
   File "${PAKET}\CACERT.PEM"
 SectionEnd
 
+; Gamepads (Xbox 360/One/Series, HID): wahlweise, Vorgabe aus.  Die
+; Dateien liegen neben USBINST; eingerichtet wird nach "usbinst ein" mit
+; XBOXINST (dieselbe Logik wie im Gamepad-Paket: sichert den alten
+; Joystick-Treiber und Gameport-Dienst, "xboxinst aus" stellt sie wieder
+; her).  USBXBOX.SYS braucht die volle usbnt.sys, nicht die Einzelbauformen.
+Section /o "$(SEC_XBOX)" SecXbox
+  SetOutPath "$INSTDIR"
+  File "${XBOX}\USBXBOX.SYS"
+  File "${XBOX}\XBOXINST.EXE"
+  File "${XBOX}\USBJOY.DLL"
+  File "${XBOX}\USBJOY.CPL"
+  File "${XBOX}\JOYTEST.EXE"
+SectionEnd
+
 Section "$(SEC_WERKZEUGE)" SecWerkzeuge
   SetOutPath "$INSTDIR"
   File "${PAKET}\USBTASTEN.EXE"
@@ -297,6 +323,23 @@ Section "-Einrichten"
     Abort
   ${EndIf}
 
+  ; 2a. Gamepads (wahlweise) -- erst jetzt: XBOXINST prueft die eben
+  ;     eingerichtete usbnt.sys.  Scheitert es, bleibt der USB-Treiber
+  ;     trotzdem eingerichtet; es gibt nur eine Meldung.
+  ${If} ${SectionIsSelected} ${SecXbox}
+    ${If} $Art == "usbnt"
+      DetailPrint "xboxinst ein"
+      nsExec::ExecToLog '"$INSTDIR\XBOXINST.EXE" ein'
+      Pop $R0
+      ${If} $R0 != "0"
+        MessageBox MB_ICONEXCLAMATION|MB_OK "$(M_XBOX_FEHLER)"
+      ${EndIf}
+    ${Else}
+      DetailPrint "$(M_XBOX_EINZELN)"
+      MessageBox MB_ICONEXCLAMATION|MB_OK "$(M_XBOX_EINZELN)"
+    ${EndIf}
+  ${EndIf}
+
   ; 3. Maustasten 4/5
   nsExec::ExecToLog '"$INSTDIR\USBINST.EXE" taste 4 $Taste4'
   Pop $R0
@@ -335,6 +378,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecTreiber}   "$(D_TREIBER)"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecPciScan}   "$(D_PCI)"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecXbox}      "$(D_XBOX)"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecWerkzeuge} "$(D_WERKZEUGE)"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
@@ -644,6 +688,18 @@ Function un.onInit
 FunctionEnd
 
 Section "Uninstall"
+  ; Gamepads zuerst: XBOXINST aus stellt den alten Joystick-Treiber und
+  ; den Gameport-Dienst wieder her.  Nur wenn der Dienst da ist -- ein
+  ; getrennt eingerichtetes Gamepad-Paket ohne XBOXINST hier bleibt.
+  ${If} ${FileExists} "$INSTDIR\XBOXINST.EXE"
+    ClearErrors
+    ReadRegDWORD $0 HKLM "SYSTEM\CurrentControlSet\Services\usbxbox" "Start"
+    ${IfNot} ${Errors}
+      nsExec::ExecToLog '"$INSTDIR\XBOXINST.EXE" aus'
+      Pop $0
+    ${EndIf}
+  ${EndIf}
+
   ${If} ${FileExists} "$INSTDIR\USBINST.EXE"
     nsExec::ExecToLog '"$INSTDIR\USBINST.EXE" aus'
     Pop $0

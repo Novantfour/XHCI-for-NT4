@@ -28,6 +28,7 @@
  */
 
 #include <windows.h>
+#include "sprache.h"
 #include "ntbasis.h"
 
 #define SICHERUNG    "SOFTWARE\\UsbNt\\Xbox"
@@ -60,14 +61,14 @@ fehlertext (const char *was, DWORD e)
 {
     const char *t = "";
     switch (e) {
-        case 2:    t = "Datei nicht gefunden"; break;
-        case 5:    t = "Zugriff verweigert -- als Administrator angemeldet?"; break;
-        case 32:   t = "Datei in Benutzung"; break;
-        case 1072: t = "Dienst zum Loeschen vorgemerkt -- erst neu starten"; break;
-        case 1073: t = "Dienst gibt es schon"; break;
+        case 2:    t = TX("Datei nicht gefunden", "file not found"); break;
+        case 5:    t = TX("Zugriff verweigert -- als Administrator angemeldet?", "access denied -- logged on as administrator?"); break;
+        case 32:   t = TX("Datei in Benutzung", "file in use"); break;
+        case 1072: t = TX("Dienst zum Loeschen vorgemerkt -- erst neu starten", "service marked for deletion -- restart first"); break;
+        case 1073: t = TX("Dienst gibt es schon", "service already exists"); break;
         default:   break;
     }
-    printf("  %s: Fehler %lu %s\n", was, e, t);
+    printf(TX("  %s: Fehler %lu %s\n", "  %s: error %lu %s\n"), was, e, t);
 }
 
 static int
@@ -159,8 +160,10 @@ ersetzen (const char *name, const char *ordner)
         strcpy(neu, z); dran(neu, ".neu");
         if (CopyFileA(q, neu, FALSE) &&
             MoveFileExA(neu, z, MOVEFILE_REPLACE_EXISTING | MOVEFILE_DELAY_UNTIL_REBOOT)) {
-            printf("  %s ist in Benutzung -- die neue Fassung wird beim\n"
-                   "  naechsten Start eingesetzt.\n", name);
+            printf(TX("  %s ist in Benutzung -- die neue Fassung wird beim\n"
+                      "  naechsten Start eingesetzt.\n",
+                      "  %s is in use -- the new version will be put in place\n"
+                      "  at the next start.\n"), name);
             return 1;
         }
     }
@@ -179,9 +182,10 @@ wegraeumen (const char *name, const char *ordner)
     }
     SetFileAttributesA(z, FILE_ATTRIBUTE_NORMAL);
     if (DeleteFileA(z)) {
-        printf("  %s entfernt\n", name);
+        printf(TX("  %s entfernt\n", "  %s removed\n"), name);
     } else if (MoveFileExA(z, NULL, MOVEFILE_DELAY_UNTIL_REBOOT)) {
-        printf("  %s ist in Benutzung -- wird beim naechsten Start entfernt\n", name);
+        printf(TX("  %s ist in Benutzung -- wird beim naechsten Start entfernt\n",
+                  "  %s is in use -- will be removed at the next start\n"), name);
     }
 }
 
@@ -267,15 +271,18 @@ usb_paket_pruefen (int laut)
             strcpy(schl, DIENSTE); dran(schl, einzeln[i]);
             if (dw_lesen(schl, "Start", &start) && start != 4) {
                 if (laut) {
-                    printf("  Eingerichtet ist die Einzelbauform %s.  USBXBOX.SYS braucht\n"
-                           "  die volle Fassung usbnt.sys:  USBINST ein  (ohne Bauart).\n",
+                    printf(TX("  Eingerichtet ist die Einzelbauform %s.  USBXBOX.SYS braucht\n"
+                              "  die volle Fassung usbnt.sys:  USBINST ein  (ohne Bauart).\n",
+                              "  The single-type driver %s is installed.  USBXBOX.SYS needs\n"
+                              "  the full usbnt.sys:  USBINST ein  (without a type).\n"),
                            einzeln[i]);
                 }
                 return 0;
             }
         }
         if (laut) {
-            printf("  Das USB-Paket ist nicht eingerichtet.  Zuerst:  USBINST ein\n");
+            printf(TX("  Das USB-Paket ist nicht eingerichtet.  Zuerst:  USBINST ein\n",
+                      "  The USB package is not installed.  First:  USBINST ein\n"));
         }
         return 0;
     }
@@ -283,18 +290,25 @@ usb_paket_pruefen (int laut)
     strcpy(pfad, treiberordner); dran(pfad, "\\usbnt.sys");
     e = exportiert(pfad, "ntu_treiber_anmelden");
     if (e < 0) {
-        if (laut) printf("  %s nicht lesbar.\n", pfad);
+        if (laut) printf(TX("  %s nicht lesbar.\n", "  %s cannot be read.\n"), pfad);
         return 0;
     }
     if (e == 0) {
         if (laut) {
-            printf("  Die eingerichtete usbnt.sys ist eine alte Fassung mit EINGEBAUTEM\n"
-                   "  Joystick-Teil.  Der muss weg, sonst bekommt er den Controller\n"
-                   "  zuerst und USBXBOX nie.  Abschalten laesst er sich nur durch das\n"
-                   "  neue USB-Paket:\n"
-                   "      1.  USBINST ein      (aus dem neuen USB-Paket)\n"
-                   "      2.  neu starten\n"
-                   "      3.  XBOXINST ein\n");
+            printf(TX("  Die eingerichtete usbnt.sys ist eine alte Fassung mit EINGEBAUTEM\n"
+                      "  Joystick-Teil.  Der muss weg, sonst bekommt er den Controller\n"
+                      "  zuerst und USBXBOX nie.  Abschalten laesst er sich nur durch das\n"
+                      "  neue USB-Paket:\n"
+                      "      1.  USBINST ein      (aus dem neuen USB-Paket)\n"
+                      "      2.  neu starten\n"
+                      "      3.  XBOXINST ein\n",
+                      "  The installed usbnt.sys is an old version with a BUILT-IN\n"
+                      "  joystick part.  It has to go, otherwise it gets the controller\n"
+                      "  first and USBXBOX never does.  Only the new USB package can\n"
+                      "  switch it off:\n"
+                      "      1.  USBINST ein      (from the new USB package)\n"
+                      "      2.  restart\n"
+                      "      3.  XBOXINST ein\n"));
         }
         return 0;
     }
@@ -320,12 +334,14 @@ altes_abschalten (void)
         !sz_lesen(SICHERUNG, "Drivers32_joystick", schl, sizeof(schl))) {
         sz_schreiben(SICHERUNG, "Drivers32_joystick", alt);
         wert_loeschen(ALT_SICH, "Drivers32_joystick");
-        printf("  Sicherung der Vorfassung uebernommen: Joystick-Treiber \"%s\"\n", alt);
+        printf(TX("  Sicherung der Vorfassung uebernommen: Joystick-Treiber \"%s\"\n",
+                  "  Backup from the previous version kept: joystick driver \"%s\"\n"), alt);
     }
     if (sz_lesen(DRIVERS32, "joystick", alt, sizeof(alt)) &&
         lstrcmpiA(alt, "usbjoy.dll") != 0) {
         sz_schreiben(SICHERUNG, "Drivers32_joystick", alt);
-        printf("  alter Joystick-Treiber \"%s\" gesichert und abgeloest\n", alt);
+        printf(TX("  alter Joystick-Treiber \"%s\" gesichert und abgeloest\n",
+                  "  old joystick driver \"%s\" backed up and replaced\n"), alt);
     }
     sz_schreiben(DRIVERS32, "joystick", "usbjoy.dll");
 
@@ -335,7 +351,8 @@ altes_abschalten (void)
     if (dw_lesen(schl, "Start", &start) && start != 4) {
         dw_schreiben(SICHERUNG, "Dienst_Joystick_Start", start);
         dw_schreiben(schl, "Start", 4);
-        printf("  Gameport-Dienst \"Joystick\" abgeschaltet (Start %lu gesichert)\n", start);
+        printf(TX("  Gameport-Dienst \"Joystick\" abgeschaltet (Start %lu gesichert)\n",
+                  "  game port service \"Joystick\" disabled (Start %lu backed up)\n"), start);
     }
 
     /*  4.  joy.cpl ausblenden (je Benutzer, HKCU).  */
@@ -344,7 +361,8 @@ altes_abschalten (void)
                         NULL, &k, NULL) == 0) {
         RegSetValueExA(k, "joy.cpl", 0, REG_SZ, (const BYTE *)"no", 3);
         RegCloseKey(k);
-        printf("  altes Joystick-Symbol (joy.cpl) ausgeblendet -- fuer diesen Benutzer\n");
+        printf(TX("  altes Joystick-Symbol (joy.cpl) ausgeblendet -- fuer diesen Benutzer\n",
+                  "  old joystick icon (joy.cpl) hidden -- for this user\n"));
     }
 }
 
@@ -359,10 +377,10 @@ altes_zurueck (void)
         lstrcmpiA(alt, "usbjoy.dll") == 0) {
         if (sz_lesen(SICHERUNG, "Drivers32_joystick", alt, sizeof(alt))) {
             sz_schreiben(DRIVERS32, "joystick", alt);
-            printf("  Joystick-Treiber zurueck auf \"%s\"\n", alt);
+            printf(TX("  Joystick-Treiber zurueck auf \"%s\"\n", "  joystick driver back to \"%s\"\n"), alt);
         } else {
             wert_loeschen(DRIVERS32, "joystick");
-            printf("  Joystick-Treiber usbjoy.dll ausgetragen\n");
+            printf(TX("  Joystick-Treiber usbjoy.dll ausgetragen\n", "  joystick driver usbjoy.dll removed\n"));
         }
     }
     wert_loeschen(SICHERUNG, "Drivers32_joystick");
@@ -371,7 +389,8 @@ altes_zurueck (void)
         strcpy(schl, DIENSTE); dran(schl, "Joystick");
         dw_schreiben(schl, "Start", start);
         wert_loeschen(SICHERUNG, "Dienst_Joystick_Start");
-        printf("  Gameport-Dienst \"Joystick\" wieder auf Start %lu\n", start);
+        printf(TX("  Gameport-Dienst \"Joystick\" wieder auf Start %lu\n",
+                  "  game port service \"Joystick\" back to Start %lu\n"), start);
     }
 
     if (RegOpenKeyExA(HKEY_CURRENT_USER, DONT_LOAD, 0, KEY_WRITE, &k) == 0) {
@@ -453,18 +472,20 @@ ein (void)
     SC_HANDLE s;
     HKEY      k;
 
-    printf("\n  Einrichten: Gamepads (USBXBOX.SYS + usbjoy.dll)\n\n");
+    printf(TX("\n  Einrichten: Gamepads (USBXBOX.SYS + usbjoy.dll)\n\n",
+              "\n  Installing: gamepads (USBXBOX.SYS + usbjoy.dll)\n\n"));
 
     if (!usb_paket_pruefen(1)) {
-        printf("\n  Nichts geaendert.\n\n");
+        printf(TX("\n  Nichts geaendert.\n\n", "\n  Nothing changed.\n\n"));
         return 0;
     }
-    printf("  USB-Paket: usbnt.sys ohne eingebauten Joystick-Teil -- passt.\n");
+    printf(TX("  USB-Paket: usbnt.sys ohne eingebauten Joystick-Teil -- passt.\n",
+              "  USB package: usbnt.sys without built-in joystick part -- fits.\n"));
 
     altes_abschalten();
 
     if (!ersetzen("usbxbox.sys", treiberordner)) {
-        printf("  usbxbox.sys fehlt neben xboxinst.exe.\n");
+        printf(TX("  usbxbox.sys fehlt neben xboxinst.exe.\n", "  usbxbox.sys is missing next to xboxinst.exe.\n"));
         return 0;
     }
 
@@ -492,7 +513,8 @@ ein (void)
         return 0;
     }
     CloseServiceHandle(s);
-    printf("  Dienst usbxbox eingerichtet (Start mit dem System)\n");
+    printf(TX("  Dienst usbxbox eingerichtet (Start mit dem System)\n",
+              "  service usbxbox installed (starts with the system)\n"));
 
     ersetzen("usbjoy.dll", systemordner);
     ersetzen("usbjoy.cpl", systemordner);
@@ -511,9 +533,12 @@ ein (void)
         RegCloseKey(k);
     }
 
-    printf("  Joystick: winmm -> usbjoy.dll; Typen fuer die Systemsteuerung\n"
-           "  angelegt.  Alle Tasten und Achsen: Systemsteuerung -> Joystick.\n\n"
-           "  Fertig.  Wirkt ab dem naechsten Start.\n\n");
+    printf(TX("  Joystick: winmm -> usbjoy.dll; Typen fuer die Systemsteuerung\n"
+              "  angelegt.  Alle Tasten und Achsen: Systemsteuerung -> Joystick.\n\n"
+              "  Fertig.  Wirkt ab dem naechsten Start.\n\n",
+              "  Joystick: winmm -> usbjoy.dll; types for the Control Panel\n"
+              "  created.  All buttons and axes: Control Panel -> Joystick.\n\n"
+              "  Done.  Takes effect at the next start.\n\n"));
     return 1;
 }
 
@@ -525,13 +550,14 @@ aus (void)
     char           schl[200];
     HKEY           k;
 
-    printf("\n  Entfernen: Gamepads\n\n");
+    printf(TX("\n  Entfernen: Gamepads\n\n", "\n  Removing: gamepads\n\n"));
 
     s = OpenServiceA(scm, "usbxbox", SERVICE_ALL_ACCESS);
     if (s != NULL) {
         ControlService(s, SERVICE_CONTROL_STOP, &ss);  /* geht nicht: kein Unload */
         if (DeleteService(s)) {
-            printf("  Dienst usbxbox entfernt (der Treiber bleibt bis zum Neustart geladen)\n");
+            printf(TX("  Dienst usbxbox entfernt (der Treiber bleibt bis zum Neustart geladen)\n",
+                      "  service usbxbox removed (the driver stays loaded until restart)\n"));
         } else {
             fehlertext("DeleteService usbxbox", GetLastError());
         }
@@ -554,7 +580,8 @@ aus (void)
 
     altes_zurueck();
 
-    printf("\n  Fertig.  Neu starten, damit der Treiber nicht mehr laedt.\n\n");
+    printf(TX("\n  Fertig.  Neu starten, damit der Treiber nicht mehr laedt.\n\n",
+              "\n  Done.  Restart so that the driver is no longer loaded.\n\n"));
     return 1;
 }
 
@@ -567,20 +594,24 @@ zustand (void)
     printf("\n");
     strcpy(schl, DIENSTE); dran(schl, "usbxbox");
     if (dw_lesen(schl, "Start", &start)) {
-        printf("  Dienst usbxbox:      Start %lu%s\n", start, start == 4 ? " (aus)" : "");
+        printf(TX("  Dienst usbxbox:      Start %lu%s\n", "  service usbxbox:     Start %lu%s\n"), start,
+               start == 4 ? TX(" (aus)", " (off)") : "");
     } else {
-        printf("  Dienst usbxbox:      nicht eingerichtet  (xboxinst ein)\n");
+        printf(TX("  Dienst usbxbox:      nicht eingerichtet  (xboxinst ein)\n",
+                  "  service usbxbox:     not installed  (xboxinst ein)\n"));
     }
     strcpy(pfad, treiberordner); dran(pfad, "\\usbxbox.sys");
     printf("  usbxbox.sys:         %s\n",
-           GetFileAttributesA(pfad) != 0xFFFFFFFFul ? "vorhanden" : "fehlt");
-    printf("  USB-Paket:           %s\n",
-           usb_paket_pruefen(0) ? "passt (usbnt.sys ohne eingebauten Joystick-Teil)"
-                                : "fehlt oder alte Fassung -- xboxinst ein sagt mehr");
+           GetFileAttributesA(pfad) != 0xFFFFFFFFul ? TX("vorhanden", "present") : TX("fehlt", "missing"));
+    printf(TX("  USB-Paket:           %s\n", "  USB package:         %s\n"),
+           usb_paket_pruefen(0) ? TX("passt (usbnt.sys ohne eingebauten Joystick-Teil)",
+                                     "fits (usbnt.sys without built-in joystick part)")
+                                : TX("fehlt oder alte Fassung -- xboxinst ein sagt mehr",
+                                     "missing or old version -- xboxinst ein tells more"));
     printf("  winmm-Joystick:      %s\n",
-           sz_lesen(DRIVERS32, "joystick", wert, sizeof(wert)) ? wert : "(keiner)");
+           sz_lesen(DRIVERS32, "joystick", wert, sizeof(wert)) ? wert : TX("(keiner)", "(none)"));
     if (sz_lesen(SICHERUNG, "Drivers32_joystick", wert, sizeof(wert))) {
-        printf("  gesichert (alt):     %s\n", wert);
+        printf(TX("  gesichert (alt):     %s\n", "  backed up (old):     %s\n"), wert);
     }
     printf("\n");
 }
@@ -591,7 +622,8 @@ main (int argc, char **argv)
     char *p;
     int   ok = 1;
 
-    printf("\nxboxinst -- Gamepads fuer FreeBSD-USB auf Windows NT 4.0\n");
+    printf(TX("\nxboxinst -- Gamepads fuer FreeBSD-USB auf Windows NT 4.0\n",
+              "\nxboxinst -- gamepads for FreeBSD USB on Windows NT 4.0\n"));
 
     GetModuleFileNameA(NULL, quellordner, sizeof(quellordner));
     p = strrchr(quellordner, '\\');

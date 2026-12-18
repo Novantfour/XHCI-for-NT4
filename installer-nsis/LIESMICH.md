@@ -9,8 +9,9 @@ Zusatzprogramme.
 ## Seiten
 
 1. Willkommen
-2. Komponenten: USB-Treiber (immer), Zusatzprogramme (USBTASTEN, USBTEST,
-   USBGERAET, USBDRUCK)
+2. Komponenten: USB-Treiber (immer), PCI-Scan und Gerätemanager,
+   Gamepads (Xbox-Controller, wahlweise, Vorgabe aus), Zusatzprogramme
+   (USBTASTEN, USBTEST, USBGERAET, USBDRUCK)
 3. Einstellungen: Controllerart, Diagnoseausgabe (Aus/COM1/COM2),
    Maustasten 4 und 5, VirtualBox mit USB 3.0
 4. Unverträgliche Treiber: Ausgabe von `usbinst pruefen`. Vorgewählt wie in
@@ -28,8 +29,15 @@ dieselbe geprüfte Logik wie bei USBSETUP:
     usbinst ein <art> -seriell <n>   Treiber, Dienst, Klassenwerte, Werkzeuge
     usbinst taste 4|5 <belegung>
 
+Mit „Gamepads“ kommen USBXBOX.SYS, XBOXINST.EXE, usbjoy.dll/.cpl und
+JOYTEST.EXE neben USBINST; nach `usbinst ein` läuft `xboxinst ein` (sichert
+einen vorhandenen winmm-Joystick-Treiber und den Gameport-Dienst). Das geht
+nur mit USBNT (alle Controller); bei einer Einzelbauform gibt es eine
+Meldung, der USB-Treiber selbst wird trotzdem eingerichtet.
+
 Die Deinstallation (Systemsteuerung → Software, oder `Deinstallieren.exe`)
-ruft `usbinst aus`. Das nimmt Dienst, Klassenwerte und Werkzeuge zurück und
+ruft zuerst `xboxinst aus`, falls die Gamepads eingerichtet sind (stellt den
+alten Joystick-Treiber wieder her), dann `usbinst aus`. Das nimmt Dienst, Klassenwerte und Werkzeuge zurück und
 stellt alles wieder her, was beim Einrichten abgeschaltet wurde.
 
 Bei einer erneuten Installation ist die zuletzt gewählte Controllerart
@@ -45,6 +53,6 @@ abgeschaltet; das geht nur mit Zustimmung auf Seite 4.
 
     FASSUNG=2026.11.17.66 sh installer-nsis/bau-nsis.sh
 
-Erwartet die fünf Treiber in `bin/<Fassung>/` und die Werkzeuge in
-`installer-mit-werkzeugen/`. Braucht `makensis` (NSIS 3; unter Debian/Ubuntu
+Erwartet die fünf Treiber in `bin/<Fassung>/`, die Werkzeuge in
+`installer-mit-werkzeugen/` und das Gamepad-Paket in `installer-xbox/`. Braucht `makensis` (NSIS 3; unter Debian/Ubuntu
 Paket `nsis`). Das Skript ist in CP1252 gespeichert.

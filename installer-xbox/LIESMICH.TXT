@@ -1,9 +1,11 @@
 USB-Gamepads fuer FreeBSD-USB auf Windows NT 4.0 -- Fassung 2026.10.8.1
 ======================================================================
 
-Stand USBXBOX.SYS: 2026.12.18.6 (Xbox-One-Vibration haelt an, sauberes
-Abziehen, HID-Gamepads mit mehreren Berichten).  Die uebrigen Programme
-sind unveraendert 2026.10.11.4.
+Stand 2026.12.18.6: USBXBOX.SYS (Xbox-One-Vibration haelt an, sauberes
+Abziehen, HID-Gamepads mit mehreren Berichten); XBOXINST spricht Deutsch
+und Englisch (wie die anderen Programme, HKLM\SOFTWARE\UsbNt "Sprache").
+Dasselbe Paket ist auch im NSIS-Installer des USB-Treibers enthalten
+(usbnt-setup-<Fassung>.exe, Bestandteil "Gamepads", wahlweise).
 
 Xbox 360, Xbox One, Xbox Series X|S (kabelgebunden) und HID-Gamepads und
 -Joysticks.  Eigener Kerntreiber USBXBOX.SYS; er setzt auf das USB-Paket

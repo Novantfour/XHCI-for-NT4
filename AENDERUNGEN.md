@@ -1,3 +1,27 @@
+# Fassung 2026.12.18.6 (Nachtrag) -- Gamepads wahlweise im NSIS-Installer
+
+`usbnt-setup-2026.12.18.6.exe` hat einen neuen Bestandteil „Gamepads
+(Xbox-Controller)“, Vorgabe aus.  Angehakt kommen USBXBOX.SYS,
+XBOXINST.EXE, usbjoy.dll/.cpl und JOYTEST.EXE ins Programmverzeichnis,
+und nach `usbinst ein` läuft `xboxinst ein` -- dieselbe Logik wie im
+getrennten Gamepad-Paket (sichert einen vorhandenen Joystick-Treiber und
+den Gameport-Dienst).  Nur mit USBNT (alle Controller); bei einer
+Einzelbauform gibt es eine Meldung, der USB-Treiber wird trotzdem
+eingerichtet.  Scheitert XBOXINST, ebenso nur eine Meldung.
+
+Deinstallation: ist der Dienst usbxbox eingerichtet, zuerst
+`xboxinst aus` (Joystick-Treiber und Gameport-Dienst zurück), dann
+`usbinst aus`.
+
+XBOXINST spricht jetzt Deutsch und Englisch (sprache.h, wie die anderen
+Programme) -- sonst stünde im englischen Installer-Protokoll Deutsch.
+
+In QEMU geprüft: Installer, Gamepads angehakt, Neustart; joytest:
+Knopf 4 (Y) und linker Stick links (X 0) kommen an.  Danach
+`Deinstallieren.exe /S`: Drivers32 "joystick" ausgetragen, usbxbox.sys,
+usbjoy.cpl und joytest.exe entfernt, Dienst usbxbox mit DeleteFlag
+(verschwindet beim Neustart), usbnt Start 4.
+
 # Fassung 2026.12.18.6 -- Gamepad-Treiber USBXBOX.SYS durchgesehen
 
 Nur USBXBOX.SYS (quelle/ober/ntujoy.c) ist neu; usbnt.sys und die

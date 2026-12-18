@@ -1,3 +1,41 @@
+# Fassung 2026.12.18.6 -- Gamepad-Treiber USBXBOX.SYS durchgesehen
+
+Nur USBXBOX.SYS (quelle/ober/ntujoy.c) ist neu; usbnt.sys und die
+Programme des Gamepad-Pakets sind unveraendert.
+
+**Xbox One/Series: Vibration hoerte nach 2,5 s auf.**  Der GIP-Befehl 09
+traegt Ein-Dauer, Pause und Wiederholungen; wir schickten Wiederholung 0.
+Anders als der 360 haelt der One-Controller den Wert nicht, er ruettelt
+einmal 255 x 10 ms und hoert auf -- auch wenn das Spiel weiter ruetteln
+will.  Jetzt Wiederholung 0xFF wie in Linux xpad (Commit ae3b4469, "fix
+Xbox One rumble stopping after 2.5 secs").
+
+**Abziehen: Sendeschlange wurde nach dem Abbruch weiter geleert.**  Der
+OUT-Rueckruf schickte auch bei USB_ERR_CANCELLED das naechste Paket.  Das
+oeffnet die Uebertragung waehrend usbd_transfer_unsetup erneut; das
+Abbauen wartete dann auf bis zu vier weitere Pakete.  Jetzt wie ueblich
+in FreeBSD: bei Abbruch nichts nachschieben.
+
+**HID-Gamepads mit mehreren Berichtsnummern.**  Achsen aus einem
+anderen Bericht blieben stehen, Knoepfe und Hutschalter aber fielen bei
+jedem fremden Bericht (Akku, Herstellerdaten) kurz auf "los" bzw. Mitte.
+Jetzt behalten auch sie ihren Stand.
+
+**Pruefstand:** pademu.py meldet bei GIP-Rumble auch Dauer, Pause und
+Wiederholungen.  QEMU, NT 4.0 SP6, xHCI, emulierter 360 und One S:
+XBOXINST ein, dann joytest -- Achsen, Knoepfe, Steuerkreuz, Trigger
+(One LT = Z 65535, rechter Stick oben = V 0), Guide als Knopf 11 (Maske
+00000400, acht Mal an/aus, 16 GIP-Quittungen), Vibration 360 (gross 200,
+klein 100) und One (stark 100, schwach 50, Wiederholungen 255), Abziehen
+im Betrieb: "UsbJoy0 abgezogen", joyGetPosEx danach 167
+(JOYERR_UNPLUGGED), Herunterfahren ohne Haenger.
+
+Durchgesehen ohne Befund: Sperren zwischen IOCTL und Abziehen (Nutzer-
+Zaehler), GIP-Einschaltfolgen und Quittung wie xpad, 360-LED/Rumble,
+Pruefung der Puffergroessen in ntuj_ioctl, usbjoy.dll (JOYCAPSW-Groesse
+728 Byte stimmt, 16-Bit-Pfade), XBOXINST.  Die Importe der neuen
+USBXBOX.SYS sind in allen usbnt.sys ab 2026.11.15.52 vorhanden.
+
 # Fassung 2026.12.04.76 -- USB-Laufwerke beim Booten: kein doppelter Buchstabe, D: bleibt
 
 **Meldung:** Ist beim Booten ein USB-Stick oder -CD-Laufwerk angesteckt,

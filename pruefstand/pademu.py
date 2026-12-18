@@ -253,6 +253,11 @@ class XboxOne(Geraet):
         elif typ == 0x09:
             log('  Gast: GIP Rumble  motoren %02x  LT %d RT %d stark %d schwach %d' %
                 tuple(d[5:10]) if len(d) >= 10 else d.hex(' '))
+            if len(d) >= 13:
+                #  an/aus/Wiederholungen: mit Wiederholung 0 hoert ein
+                #  echter One-Controller nach 2,5 s auf (xpad ae3b4469)
+                log('    Dauer an %d  aus %d  Wiederholungen %d%s' %
+                    (d[10], d[11], d[12], '  (STOPPT NACH 2,5 s)' if d[12] == 0 and (d[8] or d[9]) else ''))
         elif typ == 0x0A:
             log('  Gast: GIP LED', d.hex(' '))
         elif typ == 0x01:

@@ -262,9 +262,14 @@ ntuj_ruetteln (struct ntuj_softc *sc, uint8_t stark, uint8_t schwach)
     }
     if (sc->sc_xbox == NTUJ_XB1) {
         /*  GIP-Befehl 0x09, alle Motoren (0x0F); Staerke 0..127,
-         *  Dauer 0xFF (so lange wie moeglich).  */
+         *  Ein-Dauer 0xFF, Pause 0, Wiederholungen 0xFF.  Der One-
+         *  Controller kennt kein "an, bis etwas anderes kommt" wie der
+         *  360; mit Wiederholung 0 hoerte er nach 2,5 s auf, obwohl das
+         *  Spiel weiter ruetteln will.  0xFF reicht fuer etwa zehn
+         *  Minuten (xpad, Linux-Commit ae3b4469 "fix Xbox One rumble
+         *  stopping after 2.5 secs").  */
         uint8_t r[13] = { 0x09, 0x00, 0, 0x09, 0x00, 0x0F, 0x00, 0x00,
-                          0, 0, 0xFF, 0x00, 0x00 };
+                          0, 0, 0xFF, 0x00, 0xFF };
         r[2] = sc->sc_gip_seq++;
         r[8] = (uint8_t)(stark >> 1);
         r[9] = (uint8_t)(schwach >> 1);
@@ -489,9 +494,18 @@ ntuj_bericht (struct ntuj_softc *sc, const uint8_t *r, int len)
         z.Achse[k] = w;
     }
 
+    /*  Wie bei den Achsen: Knoepfe, die in einem ANDEREN Bericht
+     *  stehen, behalten ihren Stand.  Vorher fielen sie bei jedem
+     *  fremden Bericht (Akku, Hersteller-Daten) kurz auf "los".  */
+
     for (k = 0; k < sc->sc_n_knopf; k += 1) {
         struct ntuj_feld *f = &sc->sc_knopf[k];
-        if (f->da && f->id == id && ntuj_lies(f, p, n) != 0) {
+        if (!f->da) {
+            continue;
+        }
+        if (f->id != id) {
+            z.Knoepfe |= sc->sc_z.Knoepfe & (1ul << k);
+        } else if (ntuj_lies(f, p, n) != 0) {
             z.Knoepfe |= 1ul << k;
         }
     }
@@ -500,7 +514,11 @@ ntuj_bericht (struct ntuj_softc *sc, const uint8_t *r, int len)
         z.Knoepfe |= 1ul << 10;         /* Guide = Knopf 11 */
     }
 
-    if (sc->sc_hut.da && sc->sc_hut.id == id) {
+    if (sc->sc_hut.da && sc->sc_hut.id != id) {
+
+        z.Pov = sc->sc_z.Pov;               /* anderer Bericht: stehen lassen */
+
+    } else if (sc->sc_hut.da) {
 
         /*  Hutschalter: meist 0..7 (oder 1..8) fuer acht Richtungen;
          *  ausserhalb = Mitte ("Nullzustand").  */
@@ -511,6 +529,10 @@ ntuj_bericht (struct ntuj_softc *sc, const uint8_t *r, int len)
             z.Pov = (unsigned long)((v - sc->sc_hut.min) * 36000 /
                                     (sc->sc_hut.max - sc->sc_hut.min + 1));
         }
+
+    } else if (sc->sc_pad[0].da && sc->sc_pad[0].id != id) {
+
+        z.Pov = sc->sc_z.Pov;
 
     } else if (sc->sc_pad[0].da) {
 
@@ -615,7 +637,11 @@ ntuj_aus_rueckruf (struct usb_xfer *xfer, usb_error_t error)
         case USB_ST_TRANSFERRED:
         case USB_ST_SETUP:
         default:
-            if (sc->sc_aus_anzahl == 0) {
+            /*  Abgebrochen (Abziehen, detach): nichts nachschieben --
+             *  sonst oeffnet usbd_transfer_submit die Uebertragung
+             *  waehrend usbd_transfer_unsetup erneut, und das Abbauen
+             *  wartet auf bis zu vier weitere Pakete.  */
+            if (error == USB_ERR_CANCELLED || sc->sc_aus_anzahl == 0) {
                 break;
             }
             k = sc->sc_aus_kopf;

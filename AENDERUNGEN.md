@@ -1,3 +1,34 @@
+# Fassung 2026.12.18.3 -- CD-Laufwerk in DEVICEMAP\Scsi, IOCTL_STORAGE_*, Steuercode-Zaehler
+
+**Aenderungen (ntumass.c):**
+- Eintrag unter `HKLM\HARDWARE\DEVICEMAP\Scsi\Scsi Port N\Scsi Bus 0\Target Id 0\Logical Unit Id 0`
+  wie von scsiport/cdrom.sys: `Identifier` (echte INQUIRY: Hersteller,
+  Produkt, Revision), `Type = CdRomPeripheral`, `DeviceName = CdRomN`; am
+  Port `Driver = usbnt`, dazu `Initiator Id 7`.  Fluechtig
+  (REG_OPTION_VOLATILE), beim Abziehen wieder entfernt.  Neue Einfuhren
+  ZwCreateKey/ZwOpenKey/ZwSetValueKey/ZwDeleteKey (in NTOSKRNL.EXE 4.0).
+- `IOCTL_STORAGE_CHECK_VERIFY` (und `_CHECK_VERIFY2`, `_MEDIA_REMOVAL`,
+  `_LOAD_MEDIA`, `_RESERVE`, `_RELEASE`, `_FIND_NEW_DEVICES`) am CD-Laufwerk
+  wie die CDROM-Varianten.  Vorher "nicht unterstuetzt" -- fuer Programme,
+  die so nach dem Medium fragen, war das Laufwerk leer.
+- `IOCTL_SCSI_GET_CAPABILITIES` auch am Laufwerk (cdrom.sys reicht es an
+  den Port weiter); 23 Byte ohne Fuellung genuegen.
+- Diagnose: jeder Steuercode an Laufwerk und Port wird mit Anzahl und
+  letztem Status gezaehlt, durchgereichte CDBs je Opcode; Abfrage und
+  Nullstellen mit `pruefstand/scsi/umassdiag.c` (Codes 0x222340/0x222344).
+
+**Geprueft** an der echten Maschine: DEVICEMAP-Eintrag per `regedit /e`
+neben nvme2k, uniata und WechScsi; Laufwerk F: weiter normal.
+
+**SecuROM (SpellForce):** Mit dieser Fassung erreicht der Kopierschutz das
+Laufwerk (STORAGE_CHECK_VERIFY, GET_ADDRESS, Pass-through: INQUIRY,
+READ(10), READ TOC) und meldet dann "Incompatible system configuration."
+Treiberseitig ist damit nichts mehr offen; weiter wird hier nicht gearbeitet
+(kein Umgehen oder Tarnen des Kopierschutzes bzw. des Emulators).
+
+Binaerdatei: `bin/2026.12.18.3/usbnt.sys` = die gepruefte Fassung
+(MD5 57f43dcf7c5f579cc558300073bab502).  Installer-Pakete unveraendert.
+
 # Fassung 2026.12.18.2 -- CD-Laufwerk auch als SCSI-Port \\.\ScsiN:
 
 **Aenderung (ntumass.c):** Zu jedem CD-Laufwerk ein Port-Geraet wie von

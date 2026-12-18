@@ -253,6 +253,7 @@ VOID ntu_kbd_einspeisen(const USHORT *codes, int n, int los);
 
 NTSTATUS ntum_irp(PDEVICE_OBJECT, PIRP);      /* Lesen, Schreiben, Leeren */
 NTSTATUS ntum_ioctl(PDEVICE_OBJECT, PIRP);    /* IOCTL_DISK_*            */
+void     ntum_diag_oeffnen(PDEVICE_OBJECT);   /* Zaehlung: Oeffnen eines Geraets */
 NTSTATUS ntuj_ioctl(PDEVICE_OBJECT, PIRP);    /* IOCTL_NTUJ_*            */
 NTSTATUS ntup_irp(PDEVICE_OBJECT, PIRP);      /* Schreiben, Aufraeumen   */
 NTSTATUS ntup_ioctl(PDEVICE_OBJECT, PIRP);    /* IOCTL_NTUP_*            */

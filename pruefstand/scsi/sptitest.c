@@ -110,6 +110,16 @@ int main(int argc, char **argv)
         spt("SPTI DIRECT READ CD roh + P-W (BE)", rpw, 12, 2448, 1, 1, 0);
         spt("SPTI READ(10) hinter dem Ende (Sense)", bad, 10, 2048, 0, 1, 0);
         spt("SPTI WRITE(10) (muss abgewiesen werden)", wr, 10, 2048, 0, 0, 0);
+        {
+            /*  Seit 2026.12.18.5: auch ohne Datenphase und mit falscher
+             *  Richtungsangabe abgewiesen (Fehler 5).  */
+            UCHAR er[10]  = { 0x2C, 0, 0, 0, 0, 0, 0, 0, 0, 0 };              /* ERASE(10) */
+            UCHAR w16[16] = { 0x8A, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 1, 0, 0 };
+            UCHAR tur[6]  = { 0x00, 0, 0, 0, 0, 0 };                          /* TEST UNIT READY */
+            spt("SPTI ERASE(10) ohne Daten (abweisen)", er, 10, 0, 0, 1, 0);
+            spt("SPTI WRITE(16) als 'rein' (abweisen)", w16, 16, 2048, 0, 1, 0);
+            spt("SPTI TEST UNIT READY (muss gehen)", tur, 6, 0, 0, 1, 0);
+        }
         if (argc > 2 && !strcmp(argv[2], "boese"))
             spt("SPTI DIRECT ungueltiger Zeiger", inq, 6, 36, 1, 1, (void *)0x00000010);
     }

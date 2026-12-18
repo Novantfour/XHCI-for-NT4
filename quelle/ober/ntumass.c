@@ -1961,17 +1961,35 @@ ntum_sicher_entfernen (ntum_einheit *E, PIRP irp)
 static int
 ntum_durch_erlaubt (const uint8_t *cdb, int raus)
 {
+    /*  Gesperrt nach dem Befehlscode, gleich in welche Richtung das
+     *  Programm die Daten angibt.  Wichtig sind vor allem die ohne
+     *  Datenphase (FORMAT UNIT, ERASE, BLANK, CLOSE TRACK, RESERVE TRACK,
+     *  REPAIR TRACK): die faengt die Regel "Datenausgang nur fuer MODE
+     *  SELECT" unten nicht.  ERASE(10) fehlte bis 2026.12.18.4 -- an einem
+     *  USB-Brenner haette jeder Benutzer eine CD-RW loeschen koennen.
+     *  Die Schreibbefehle mit Datenphase stehen zusaetzlich hier, damit
+     *  sie nicht nur an der Richtungsangabe haengen (ein Programm, das
+     *  WRITE mit DataIn = 1 schickt, bekaeme sonst einen verworrenen
+     *  Bulk-Only-Ablauf statt einer klaren Absage).  */
     switch (cdb[0]) {
         case 0x04:      /* FORMAT UNIT */
         case 0x0A:      /* WRITE(6) */
         case 0x2A:      /* WRITE(10) */
+        case 0x2C:      /* ERASE(10) -- loescht CD-RW, ohne Daten */
         case 0x2E:      /* WRITE AND VERIFY(10) */
         case 0x3B:      /* WRITE BUFFER (Firmware) */
+        case 0x3F:      /* WRITE LONG(10) */
+        case 0x41:      /* WRITE SAME(10) */
         case 0x53:      /* RESERVE TRACK */
         case 0x54:      /* SEND OPC INFORMATION */
+        case 0x58:      /* REPAIR TRACK */
         case 0x5B:      /* CLOSE TRACK/SESSION */
         case 0x5D:      /* SEND CUE SHEET */
+        case 0x8A:      /* WRITE(16) */
+        case 0x8E:      /* WRITE AND VERIFY(16) */
+        case 0x93:      /* WRITE SAME(16) */
         case 0xA1:      /* BLANK */
+        case 0xA3:      /* SEND KEY (DVD-Regionalcode: begrenzte Zahl Wechsel) */
         case 0xAA:      /* WRITE(12) */
         case 0xAE:      /* WRITE AND VERIFY(12) */
         case 0xBF:      /* SEND DVD STRUCTURE */
@@ -2019,8 +2037,10 @@ ntum_durchreichen (ntum_einheit *E, PIRP irp, int direkt)
 
     sc->sc_sense_n = 0;
     ntum_dg_cdb(s->Cdb[0]);
-    if (ntum_befehl(sc, E->lun, s->Cdb, s->CdbLength, raus, sc->sc_puffer, lang,
-                    &ist, &st) != 0) {
+    if ((n = (uint32_t)ntum_befehl(sc, E->lun, s->Cdb, s->CdbLength, raus, sc->sc_puffer,
+                                   lang, &ist, &st)) != 0) {
+        ntu_printf("umass: Pass-through %02x: Bulk-Only-Fehler %u (Laenge %u, %s)\n",
+                   s->Cdb[0], n, lang, raus ? "raus" : "rein");
         ntum_fertig(irp, sc->sc_weg ? STATUS_DEVICE_DOES_NOT_EXIST
                                     : STATUS_IO_DEVICE_ERROR, 0);
         return;

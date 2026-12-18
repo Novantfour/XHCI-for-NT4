@@ -1,3 +1,48 @@
+# Fassung 2026.12.18.5 -- Pass-through: auch ERASE und die uebrigen Schreibbefehle abgewiesen
+
+**Pruefung von PR #1 (2026.12.18.1 bis .4):** Aufbau und Laengen der
+Pass-through-Anfragen, Ausnahmerahmen (`ntgeschuetzt.c`), MDL-Freigabe,
+Strukturen (SCSI_ADDRESS, IO_SCSI_CAPABILITIES, SCSI_ADAPTER_BUS_INFO) in
+Ordnung.  Eine Luecke in `ntum_durch_erlaubt`:
+
+- **ERASE(10) (0x2C)** fehlte.  Er hat keine Datenphase, also griff auch
+  die Regel "Datenausgang nur fuer MODE SELECT" nicht -- an einem
+  USB-Brenner haette jeder Benutzer eine CD-RW loeschen koennen (die
+  Laufwerke haben unter NT 4.0 keine eigene Zugriffsliste).
+- Neu gesperrt, unabhaengig von der Richtungsangabe: ERASE(10), REPAIR
+  TRACK (0x58), SEND KEY (0xA3, DVD-Regionalcode mit begrenzter Zahl
+  Wechsel), WRITE(16) (0x8A), WRITE AND VERIFY(16) (0x8E), WRITE SAME
+  (0x41/0x93), WRITE LONG(10) (0x3F).  Die Schreibbefehle mit Datenphase
+  scheiterten vorher nur an der Richtung; ein Programm, das WRITE mit
+  DataIn = 1 schickte, bekam einen verworrenen Bulk-Only-Ablauf statt
+  einer Absage.
+- Transportfehler beim Durchreichen schreibt der Treiber jetzt in den
+  seriellen Bericht (`umass: Pass-through 42: Bulk-Only-Fehler 22 ...`).
+
+Nicht geaendert: Nach "sicher entfernt" (USBTASTEN) koennen keine Befehle
+mehr an ein CD-Laufwerk gehen -- sicher entfernt werden nur Platten, CDs
+werfen ihre Scheibe aus; der Pass-through gibt es nur fuer CDs.
+
+**Bau mit dem DDK:** `einfuhrlib.py` kennt jetzt `MmUserProbeAddress`
+(Export des SP6-Kerns, fehlt in der NTOSKRNL.LIB des DDK von 1996); vorher
+liess sich der Zweig nur mit `bau-frei.sh` binden.
+
+**Geprueft unter QEMU** (NT 4.0 SP6, xHCI und EHCI, usb-bot + scsi-cd,
+`pruefstand/scsi/sptitest` um drei Faelle erweitert): ERASE(10) ohne
+Daten, WRITE(16) mit DataIn = 1 und WRITE(10) -> Fehler 5, ohne dass das
+Laufwerk etwas sieht; INQUIRY ueber `\\.\Scsi1:` geht; `boese` ->
+Fehler 1784.  Grenze des Pruefstands: QEMUs USB-Speicher (8.2) erklaert
+sich bei READ SUB-CHANNEL fuer gestoert (`usb_msd_fatal_error`) und
+erholt sich davon nur durch einen Anschluss-Reset, nicht durch den
+Bulk-Only-Reset der Norm -- danach scheitert in QEMU jeder Befehl.  Das
+liegt an der Nachbildung; Subkanal und Rohlesen sind an der echten
+Maschine geprueft (2026.12.18.1 bis .4).
+
+Binaerdateien: `bin/2026.12.18.5/` -- alle fuenf Treiber, `pciscan.sys` wie .4,
+`usbnt-setup-2026.12.18.5.exe`; dieselben Treiber in `bin/treiber` und
+`installer-mit-werkzeugen`/`installer-ohne-werkzeuge`.  An der echten
+Maschine noch nicht gelaufen.
+
 # Fassung 2026.12.18.4 -- Ausnahmerahmen: Bugcheck bei ungueltigem Pass-through-Zeiger behoben
 
 **Fehler (seit 2026.12.18.1):** `IOCTL_SCSI_PASS_THROUGH_DIRECT` mit einem

@@ -29,6 +29,13 @@ ZIEL = sys.argv[2] if len(sys.argv) > 2 else 'obj'
 
 os.makedirs(ZIEL, exist_ok=True)
 
+#  Exporte, die der Kern von NT 4.0 SP6 hat, die NTOSKRNL.LIB des DDK von
+#  1996 aber nicht kennt.  MmUserProbeAddress (Datenexport, ueber
+#  __imp__MmUserProbeAddress gelesen, s. ntumass.c): usbnt 2026.12.18.1
+#  mit diesem Import lief an der echten Maschine (NT 4.0 SP6); der Bau mit
+#  bau-frei.sh nimmt die Namen direkt aus NTOSKRNL.EXE und braucht das nicht.
+ZUSATZ = {'NTOSKRNL': ['MmUserProbeAddress']}
+
 for lib, kurz, dll in (('NTOSKRNL', 'ntoskrnl', 'ntoskrnl.exe'),
                        ('HAL',      'hal',      'hal.dll')):
 
@@ -41,6 +48,7 @@ for lib, kurz, dll in (('NTOSKRNL', 'ntoskrnl', 'ntoskrnl.exe'),
     for n in re.findall(r'__imp_(\S+)', out):
         namen.add(n[1:] if n.startswith('_') else n)
 
+    namen.update(ZUSATZ.get(lib, []))
     namen = sorted(namen)
     fast  = [n for n in namen if n.startswith('@')]
 

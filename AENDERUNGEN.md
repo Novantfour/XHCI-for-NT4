@@ -1,3 +1,29 @@
+# Fassung 2026.12.18.4 -- Ausnahmerahmen: Bugcheck bei ungueltigem Pass-through-Zeiger behoben
+
+**Fehler (seit 2026.12.18.1):** `IOCTL_SCSI_PASS_THROUGH_DIRECT` mit einem
+ungueltigen Datenzeiger brachte NT 4.0 zum Absturz (zweimal an der echten
+Maschine, Ereignis 6008, Neustart ohne Bild).  Der Behandler in
+`quelle/nt/ntgeschuetzt.c` gab nach dem Abwickeln "weiter ausfuehren" mit
+geaendertem CONTEXT zurueck.  MmProbeAndLockPages meldet aber ueber
+ExRaiseStatus, und diese Ausnahmen sind nicht fortsetzbar
+(EXCEPTION_NONCONTINUABLE) -- daraus wird STATUS_NONCONTINUABLE_EXCEPTION,
+ungefangen, Bugcheck.  Der erste Test ueber `\\.\F:` hatte das nicht
+gezeigt: dort weist schon die Schicht darueber den Zeiger ab, der Treiber
+sieht die Anfrage nie.
+
+**Behebung:** Der Behandler kehrt nicht mehr in den Verteiler zurueck,
+sondern macht es wie `_except_handler3`: `_global_unwind2` bis zum eigenen
+Rahmen, esp/ebp aus dem Rahmen, Sprung zur Rueckfallstelle.
+
+**Geprueft** an der echten Maschine: `sptitest Scsi3: boese` (direkt am
+Port) -> Fehler 1784 (STATUS_INVALID_USER_BUFFER), Maschine laeuft weiter;
+alle anderen Pass-through-Pruefungen wie zuvor.  `sptitest` nimmt jetzt
+auch `ScsiN:` als Ziel; neu `pruefstand/scsi/ereignis.c` (Ereignisprotokoll
+der letzten N Minuten lesen).
+
+Binaerdatei: `bin/2026.12.18.4/usbnt.sys` (MD5 1b82766560fad42b3e52daeade2a4cd5).
+Fassungen 2026.12.18.1 bis .3 nicht mehr verwenden.
+
 # Fassung 2026.12.18.3 -- CD-Laufwerk in DEVICEMAP\Scsi, IOCTL_STORAGE_*, Steuercode-Zaehler
 
 **Aenderungen (ntumass.c):**

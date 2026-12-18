@@ -17,11 +17,13 @@
  *      ntu_geschuetzt(f, arg)
  *          sichert ebp/ebx/esi/edi, haengt den Rahmen ein, ruft f(arg),
  *          haengt den Rahmen aus und gibt 0 zurueck.
- *      Ausnahmebehandler (ntu_geschuetzt_haken_roh)
- *          wickelt die Rahmen darueber ab (_global_unwind2), setzt im CONTEXT Esp auf den Rahmen, Ebp auf den gesicherten
- *          Wert und Eip auf die Rueckfallstelle -- dort wird der Rahmen
- *          ausgehaengt und 1 zurueckgegeben.  Beim Abwickeln (Flags 2/4)
- *          nichts tun.
+ *      Ausnahmebehandler (_ntu_geschuetzt_haken)
+ *          wickelt die Rahmen darueber ab (_global_unwind2), setzt esp auf
+ *          den Rahmen, ebp auf den gesicherten Wert und springt zur
+ *          Rueckfallstelle -- dort wird der Rahmen ausgehaengt und 1
+ *          zurueckgegeben.  Kein Zurueck in den Verteiler (die Ausnahmen
+ *          aus ExRaiseStatus sind nicht fortsetzbar).  Beim Abwickeln
+ *          (Flags 2/4) nichts tun.
  *
  *  Stapel nach dem Einhaengen (ebp = Rahmenzeiger von ntu_geschuetzt):
  *      ebp+12  arg
@@ -34,7 +36,7 @@
  *      ebp-16  Handler      \  EXCEPTION_REGISTRATION
  *      ebp-20  Next         /  = esp = fs:[0]
  *
- *  CONTEXT (x86): Ebp 0xB4, Eip 0xB8, Esp 0xC4.
+ *  (Der CONTEXT wird nicht mehr geaendert; s. Behandler.)
  *  EXCEPTION_RECORD: ExceptionFlags +4 (EXCEPTION_UNWINDING 2,
  *  EXCEPTION_EXIT_UNWIND 4).
  *
@@ -87,17 +89,22 @@ __asm__ (
     "    movl    4(%esp), %eax\n"
     "    testl   $6, 4(%eax)\n"                    /* Abwickeln: nichts tun */
     "    jnz     _ntu_geschuetzt_weiter\n"
-    "    pushl   8(%esp)\n"
+    /*  Kein Rueckweg in den Ausnahmeverteiler: MmProbeAndLockPages meldet
+     *  ueber ExRaiseStatus, und das ist NICHT fortsetzbar
+     *  (EXCEPTION_NONCONTINUABLE) -- "weiter ausfuehren" mit geaendertem
+     *  CONTEXT endete darum in STATUS_NONCONTINUABLE_EXCEPTION und im
+     *  Bugcheck (2026.12.18.3, sptitest Scsi3: boese).  Stattdessen wie
+     *  _except_handler3: Rahmen darueber abwickeln, Stapel und ebp aus dem
+     *  eigenen Rahmen herstellen und direkt zur Rueckfallstelle springen.
+     *  ebx darf hier ueberschrieben werden: wir kehren nie zurueck, und
+     *  ntu_geschuetzt stellt ebx/esi/edi selbst wieder her.  */
+    "    movl    8(%esp), %ebx\n"                  /* EstablisherFrame = ebp-20 */
+    "    pushl   %ebx\n"
     "    calll   __global_unwind2\n"               /* Rahmen darueber abwickeln */
     "    addl    $4, %esp\n"
-    "    movl    8(%esp), %ecx\n"
-    "    movl    12(%esp), %edx\n"
-    "    movl    %ecx, 0xC4(%edx)\n"               /* Context.Esp = Rahmen */
-    "    leal    20(%ecx), %eax\n"
-    "    movl    %eax, 0xB4(%edx)\n"               /* Context.Ebp */
-    "    movl    $_ntu_geschuetzt_rueckfall, 0xB8(%edx)\n"   /* Context.Eip */
-    "    xorl    %eax, %eax\n"                     /* ExceptionContinueExecution */
-    "    retl\n"
+    "    movl    %ebx, %esp\n"
+    "    leal    20(%ebx), %ebp\n"
+    "    jmp     _ntu_geschuetzt_rueckfall\n"
     "_ntu_geschuetzt_weiter:\n"
     "    movl    $1, %eax\n"                       /* ExceptionContinueSearch */
     "    retl\n"

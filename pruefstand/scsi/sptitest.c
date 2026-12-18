@@ -1,4 +1,4 @@
-/* sptitest.exe <laufwerk> [boese]   z. B. sptitest F
+/* sptitest.exe <laufwerk|ScsiN:> [boese]   z. B. sptitest F, sptitest Scsi3:
  * Prueft die Wege zum CD-Laufwerk unter NT 4.0: Oeffnen mit Schreibrecht,
  * SCSI-Pass-through (gepuffert und DIRECT, mit Sense), Adresse, Q-Kanal,
  * Rohlesen.  Nur lesende Befehle; ein Schreibbefehl wird absichtlich
@@ -62,12 +62,13 @@ static void spt(const char *was, const UCHAR *cdb, int len, ULONG tl, int direkt
 
 int main(int argc, char **argv)
 {
-    char pfad[16];
+    char pfad[24];
     UCHAR puf[2352 * 2 + 64], ein[32];
     DWORD n;
     BOOL ok;
     if (argc < 2) { printf("sptitest <laufwerksbuchstabe> [boese]\n"); return 2; }
-    sprintf(pfad, "\\\\.\\%c:", argv[1][0]);
+    if (strlen(argv[1]) > 2) sprintf(pfad, "\\\\.\\%.10s", argv[1]);   /* z. B. Scsi3: */
+    else sprintf(pfad, "\\\\.\\%c:", argv[1][0]);
     h = CreateFileA(pfad, GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
     if (h == INVALID_HANDLE_VALUE) {
         printf("%s mit Lesen+Schreiben: FEHLER %lu, versuche nur Lesen\n", pfad, GetLastError());

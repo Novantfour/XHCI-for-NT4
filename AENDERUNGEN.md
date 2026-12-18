@@ -1,3 +1,153 @@
+# Fassung 2026.12.18.4 -- Ausnahmerahmen: Bugcheck bei ungueltigem Pass-through-Zeiger behoben
+
+**Fehler (seit 2026.12.18.1):** `IOCTL_SCSI_PASS_THROUGH_DIRECT` mit einem
+ungueltigen Datenzeiger brachte NT 4.0 zum Absturz (zweimal an der echten
+Maschine, Ereignis 6008, Neustart ohne Bild).  Der Behandler in
+`quelle/nt/ntgeschuetzt.c` gab nach dem Abwickeln "weiter ausfuehren" mit
+geaendertem CONTEXT zurueck.  MmProbeAndLockPages meldet aber ueber
+ExRaiseStatus, und diese Ausnahmen sind nicht fortsetzbar
+(EXCEPTION_NONCONTINUABLE) -- daraus wird STATUS_NONCONTINUABLE_EXCEPTION,
+ungefangen, Bugcheck.  Der erste Test ueber `\\.\F:` hatte das nicht
+gezeigt: dort weist schon die Schicht darueber den Zeiger ab, der Treiber
+sieht die Anfrage nie.
+
+**Behebung:** Der Behandler kehrt nicht mehr in den Verteiler zurueck,
+sondern macht es wie `_except_handler3`: `_global_unwind2` bis zum eigenen
+Rahmen, esp/ebp aus dem Rahmen, Sprung zur Rueckfallstelle.
+
+**Geprueft** an der echten Maschine: `sptitest Scsi3: boese` (direkt am
+Port) -> Fehler 1784 (STATUS_INVALID_USER_BUFFER), Maschine laeuft weiter;
+alle anderen Pass-through-Pruefungen wie zuvor.  `sptitest` nimmt jetzt
+auch `ScsiN:` als Ziel; neu `pruefstand/scsi/ereignis.c` (Ereignisprotokoll
+der letzten N Minuten lesen).
+
+Binaerdateien: `bin/2026.12.18.4/` -- alle fuenf Treiber (usbnt, uhcint,
+ohcint, ehcint, xhcint) mit Dateifassung 2026.12.18.4 und der NSIS-Installer
+`usbnt-setup-2026.12.18.4.exe`; usbnt.sys MD5 ebefacfc4a48570d2b21f80ebca043d0.
+Geprueft wurde derselbe Code mit der Bauvorgabe "2026.12.18.1" als
+Dateifassung (MD5 1b82766560fad42b3e52daeade2a4cd5); er unterscheidet sich
+nur in Zeichenkettenadressen.  Fassungen 2026.12.18.1 bis .3 nicht mehr
+verwenden.  `installer-nsis/bau-nsis.sh` baut jetzt standardmaessig diese
+Fassung.  Die Installer-Bytes von usbnt.sys (ebefacfc...) liefen nach einem
+Neustart an der echten Maschine: sptitest an F: und an Scsi3: wie oben,
+Laufwerk F: eingehaengt.
+
+# Fassung 2026.12.18.3 -- CD-Laufwerk in DEVICEMAP\Scsi, IOCTL_STORAGE_*, Steuercode-Zaehler
+
+**Aenderungen (ntumass.c):**
+- Eintrag unter `HKLM\HARDWARE\DEVICEMAP\Scsi\Scsi Port N\Scsi Bus 0\Target Id 0\Logical Unit Id 0`
+  wie von scsiport/cdrom.sys: `Identifier` (echte INQUIRY: Hersteller,
+  Produkt, Revision), `Type = CdRomPeripheral`, `DeviceName = CdRomN`; am
+  Port `Driver = usbnt`, dazu `Initiator Id 7`.  Fluechtig
+  (REG_OPTION_VOLATILE), beim Abziehen wieder entfernt.  Neue Einfuhren
+  ZwCreateKey/ZwOpenKey/ZwSetValueKey/ZwDeleteKey (in NTOSKRNL.EXE 4.0).
+- `IOCTL_STORAGE_CHECK_VERIFY` (und `_CHECK_VERIFY2`, `_MEDIA_REMOVAL`,
+  `_LOAD_MEDIA`, `_RESERVE`, `_RELEASE`, `_FIND_NEW_DEVICES`) am CD-Laufwerk
+  wie die CDROM-Varianten.  Vorher "nicht unterstuetzt" -- fuer Programme,
+  die so nach dem Medium fragen, war das Laufwerk leer.
+- `IOCTL_SCSI_GET_CAPABILITIES` auch am Laufwerk (cdrom.sys reicht es an
+  den Port weiter); 23 Byte ohne Fuellung genuegen.
+- Diagnose: jeder Steuercode an Laufwerk und Port wird mit Anzahl und
+  letztem Status gezaehlt, durchgereichte CDBs je Opcode; Abfrage und
+  Nullstellen mit `pruefstand/scsi/umassdiag.c` (Codes 0x222340/0x222344).
+
+**Geprueft** an der echten Maschine: DEVICEMAP-Eintrag per `regedit /e`
+neben nvme2k, uniata und WechScsi; Laufwerk F: weiter normal.
+
+**SecuROM (SpellForce):** Mit dieser Fassung erreicht der Kopierschutz das
+Laufwerk (STORAGE_CHECK_VERIFY, GET_ADDRESS, Pass-through: INQUIRY,
+READ(10), READ TOC) und meldet dann "Incompatible system configuration."
+Treiberseitig ist damit nichts mehr offen; weiter wird hier nicht gearbeitet
+(kein Umgehen oder Tarnen des Kopierschutzes bzw. des Emulators).
+
+Binaerdatei: `bin/2026.12.18.3/usbnt.sys` = die gepruefte Fassung
+(MD5 57f43dcf7c5f579cc558300073bab502).  Installer-Pakete unveraendert.
+
+# Fassung 2026.12.18.2 -- CD-Laufwerk auch als SCSI-Port \\.\ScsiN:
+
+**Aenderung (ntumass.c):** Zu jedem CD-Laufwerk ein Port-Geraet wie von
+scsiport: `\Device\ScsiPortN` + `\DosDevices\ScsiN:`, N = erste freie
+Nummer, `ScsiPortCount` mitgezaehlt.  Ein Bus, Ziel 0, LUN 0.  Beantwortet
+`IOCTL_SCSI_GET_INQUIRY_DATA` (frische INQUIRY vom Laufwerk, belegt),
+`GET_CAPABILITIES` (64 KB), `RESCAN_BUS` und Pass-through (gepuffert und
+`_DIRECT`, nur Pfad/Ziel/LUN 0, sonst STATUS_INVALID_PARAMETER); Lesen und
+Schreiben von Bloecken nicht.  Anfragen laufen in die Warteschlange des
+CD-Geraets (Sperren in der Reihenfolge Port, dann CD).  `GET_ADDRESS` am
+Laufwerksbuchstaben meldet jetzt diesen Port, LUN 0.  Abbauen: Port zuerst
+von der Einheit trennen, Verknuepfung loeschen, IoDeleteDevice.
+
+**Geprueft** an der echten Maschine (`pruefstand/scsi/scsiports.c`):
+`\\.\Scsi3:` mit "ZERODISC CD/DVD-ROM" neben `\\.\Scsi2:` (WECHSLER), F:
+meldet Port 3; INQUIRY, READ SUB-CHANNEL, READ CD roh + P-W (2448 Byte)
+ueber den Port; Ziel 1 abgewiesen; alle Pruefungen von 2026.12.18.1 weiter
+gut.  Ab- und Anstecken (Pi ohne USB, dann neu gestartet): Port verschwindet
+und kommt wieder.
+
+**SecuROM (SpellForce):** weiterhin "Original-CD einlegen".  Die
+Mitschrift am Laufwerk zeigt bei diesem Lauf nur READ(10) der Setup-Datei
+-- weder Inhaltsverzeichnis noch Subkanal noch Rohlesen.  Die Absage faellt
+also vor jeder CD-Pruefung; am Weg zum Laufwerk liegt es nicht mehr.
+
+Binaerdatei: `bin/2026.12.18.2/usbnt.sys` = die geprueften Bytes
+(MD5 c5accba81a28d7035865967421bbadb3).  Installer-Pakete unveraendert.
+
+# Fassung 2026.12.18.1 -- CD-Laufwerk: SCSI-Pass-through, Rohlesen, Q-Kanal (Zwischenstand)
+
+**Meldung:** SpellForce (SecuROM 4.x) meldet an einer USB-CD (ZeroDisc,
+Abbild mit Subkanal) "Bitte legen Sie die Original-CD ein".
+
+**Befund:** Bei der Pruefung kamen am Laufwerk nur READ TOC und READ(10)
+an -- kein einziger Subkanal- oder Rohlesebefehl.  `ntumass.c` beantwortete
+alle Steuercodes ausser Inhaltsverzeichnis, Sitzung, Geometrie, Pruefen,
+Sperren und Auswerfen mit STATUS_INVALID_DEVICE_REQUEST; gemessen mit
+`pruefstand/scsi/sptitest.c` (alle Wege Fehler 1).
+
+**Aenderungen:**
+- `ntumass.c`, nur CD-Laufwerke:
+  - `IOCTL_SCSI_PASS_THROUGH` und `_DIRECT`: Befehl ueber den Bulk-Only-
+    Kanal im Arbeitsfaden, ScsiStatus und ganzer Sense (REQUEST SENSE, 18
+    Byte) zurueck, wie scsiport.  Bis 64 KB je Befehl.  Abgewiesen
+    (STATUS_ACCESS_DENIED): alles, was ein Medium beschreibt oder die
+    Firmware aendert (WRITE*, WRITE BUFFER, FORMAT, BLANK, CLOSE/RESERVE
+    TRACK, SEND CUE SHEET/OPC/DVD STRUCTURE); Datenausgang nur fuer MODE
+    SELECT.  Unter NT 4.0 haben die Geraete keine eigene Zugriffsliste.
+  - `_DIRECT`: Puffer des Programms im Zusammenhang des Aufrufers mit
+    IoAllocateMdl/MmProbeAndLockPages gesperrt (MDL an irp->MdlAddress, der
+    E/A-Verwalter gibt sie frei).  Gegen ungueltige Zeiger ein Ausnahmerahmen
+    von Hand (`quelle/nt/ntgeschuetzt.c`): `__try` geht nicht, clang-cl
+    braucht dafuer `_except_handler3`, den NT 4.0 nicht exportiert.
+    Obergrenze ueber `__imp__MmUserProbeAddress` (Datenexport, s. 76).
+  - `IOCTL_SCSI_GET_ADDRESS` (Port 0x20 + Nummer), `IOCTL_CDROM_RAW_READ`
+    (READ CD, 2352 Byte, Modi YellowMode2/XAForm2/CDDA wie cdrom.sys),
+    `IOCTL_CDROM_READ_Q_CHANNEL` (READ SUB-CHANNEL, Formate 1-3).
+  - Durchgereichte Befehle haengen nicht an DO_VERIFY_VOLUME.
+  - CD-Geraet ohne FILE_READ_ONLY_DEVICE (wie cdrom.sys); Schreiben bleibt
+    durch `schreibschutz` und den Pass-through-Filter ausgeschlossen.
+- `bau-frei.sh` + `quelle/nt/ntfreivorab.h`: mit neueren mingw-Koepfen
+  (ziglang 0.15) doppelte `_InterlockedBitTestAndSet@8` -- intrin-impl.h und
+  wdm.h definieren sie beide; vorab eingebunden, damit nur die aus wdm.h gilt.
+
+**Geprueft** (Bau ohne DDK, `bau-frei.sh`, Einfuhren gegen NTOSKRNL.EXE,
+HAL.DLL und HALMPSA.DLL der Zielmaschine; echte Maschine, NT 4.0 SP6,
+ZeroDisc als F:): Treiber laedt, CDFS und Explorer wie vorher;
+GET_ADDRESS, READ_Q_CHANNEL, Pass-through INQUIRY / READ SUB-CHANNEL /
+READ CD + Q / `_DIRECT` roh + P-W (2448 Byte), Sense 05/21/00 hinter dem
+Ende, WRITE(10) abgewiesen.  RAW_READ auf der Mode-1-Daten-CD: Laufwerk
+weist Mode-2/Audio ab (wie ein echtes).  Ungueltiger Zeiger bei `_DIRECT`
+noch NICHT an der Maschine geprueft (`sptitest F boese`).
+
+**Noch offen -- SecuROM:** Auch mit diesem Treiber schickt SecuROM keinen
+Subkanalbefehl.  `pruefstand/scsi/scsiports.c` zeigt warum vermutlich:
+echte und virtuelle CDs haengen an einem scsiport (`\\.\Scsi2:` mit
+"WECHSLER VIRTUAL CD-ROM"), unser F: meldet Port 34 ohne `\\.\Scsi34:`.
+Naechster Schritt: ein Port-Geraet `\\.\ScsiN:` (N = ScsiPortCount) mit
+`IOCTL_SCSI_GET_INQUIRY_DATA`, `GET_CAPABILITIES` und Pass-through nach
+Pfad/Ziel/LUN.
+
+Binaerdatei: `bin/2026.12.18.1/usbnt.sys` = die an der Maschine geprueften
+Bytes (MD5 665a7aa21926c023097418a5b4a229e6).  Installer-Pakete unveraendert
+(weiter 2026.12.04.76).
+
 # Fassung 2026.12.04.76 -- USB-Laufwerke beim Booten: kein doppelter Buchstabe, D: bleibt
 
 **Meldung:** Ist beim Booten ein USB-Stick oder -CD-Laufwerk angesteckt,

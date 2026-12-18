@@ -360,6 +360,10 @@ ntu_port_aufraeumen (PDEVICE_OBJECT dev, PIRP irp)
     if (((ntu_port *)dev->DeviceExtension)->Kind == NTU_PORT_DRUCK) {
         return ntup_irp(dev, irp);
     }
+    if (((ntu_port *)dev->DeviceExtension)->Kind == NTU_PORT_PLATTE &&
+        IoGetCurrentIrpStackLocation(irp)->MajorFunction == IRP_MJ_CREATE) {
+        ntum_diag_oeffnen(dev);
+    }
     return ntu_port_pass(dev, irp);
 }
 

@@ -19,7 +19,7 @@ SetCompressor /SOLID lzma
 RequestExecutionLevel admin
 
 !ifndef FASSUNG
-  !define FASSUNG "2026.12.04.76"
+  !define FASSUNG "2026.12.18.4"
 !endif
 !ifndef TREIBER                      ; Ordner mit usbnt/uhcint/ohcint/ehcint/xhcint.sys
   !define TREIBER "..\bin\${FASSUNG}"

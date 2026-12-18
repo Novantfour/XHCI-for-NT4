@@ -57,6 +57,14 @@
  *  einzige Subkanal-Abfrage das Laufwerk erreichte.  Der Pass-through ist
  *  auf CD-Laufwerke beschraenkt und laesst keine Befehle durch, die ein
  *  Medium beschreiben oder Firmware aendern (ntum_durch_erlaubt).
+ *
+ *  Dazu je CD-Laufwerk ein SCSI-Port-Geraet wie von scsiport:
+ *  \\Device\\ScsiPortN mit \\DosDevices\\ScsiN: (N = naechste freie Nummer,
+ *  ScsiPortCount wird mitgezaehlt), ein Bus, Ziel 0, LUN 0.  Programme, die
+ *  CD-Laufwerke ueber die Ports suchen (IOCTL_SCSI_GET_INQUIRY_DATA, dann
+ *  IOCTL_SCSI_GET_ADDRESS am Laufwerksbuchstaben), finden es dort und
+ *  reichen ihre Befehle an den Port.  Das Port-Geraet hat keine eigene
+ *  Warteschlange: seine Anfragen laufen in die des CD-Geraets.
  */
 
 #include <sys/param.h>
@@ -113,6 +121,9 @@ extern int ntu_helfer_melden (const char *text);
 #define NTUM_SCSI_PASS_THROUGH          0x0004D004
 #define NTUM_SCSI_PASS_THROUGH_DIRECT   0x0004D014
 #define NTUM_SCSI_GET_ADDRESS           0x00041018
+#define NTUM_SCSI_GET_INQUIRY_DATA      0x0004100C
+#define NTUM_SCSI_GET_CAPABILITIES      0x00041010
+#define NTUM_SCSI_RESCAN_BUS            0x0004101C
 
 /*  SCSI_PASS_THROUGH bzw. SCSI_PASS_THROUGH_DIRECT (x86, je 44 Byte):
  *  gleich aufgebaut, nur steht bei _DIRECT statt DataBufferOffset ein
@@ -134,9 +145,8 @@ typedef struct ntum_spt {
 } ntum_spt;
 typedef char ntum_spt_groesse[(sizeof(ntum_spt) == 44) ? 1 : -1];
 
-/*  Pfadnummer, die IOCTL_SCSI_GET_ADDRESS meldet: weit oberhalb der
- *  scsiport-Nummern echter Adapter (0, 1, ...), damit nichts verwechselt
- *  wird.  Ein \\.\ScsiN: dazu gibt es nicht.  */
+/*  Ohne Port-Geraet (Anlegen gescheitert) meldet IOCTL_SCSI_GET_ADDRESS
+ *  eine Nummer weit oberhalb echter Adapter, damit nichts verwechselt wird.  */
 #define NTUM_SCSI_PORT_BASIS  0x20
 #define NTUM_ZEIT_BEFEHL  5000
 #define NTUM_ZEIT_DATEN   20000
@@ -190,6 +200,10 @@ typedef struct ntum_erweiterung {
     LONG                Vergeben;    /* Buchstabe geklaert (einmal, s. unten) */
     LONG                Bereit;      /* Erweiterung fertig -- erst dann darf der
                                         Haken an IoAssignDriveLetters sie anfassen */
+    PDEVICE_OBJECT      ScsiPort;    /* CD: sein Port-Geraet (ntum_port_anlegen) */
+    LONG                PortNr;      /* CD: dessen Nummer N, -1 = keins */
+    int                 IstPort;     /* dies IST ein Port-Geraet ScsiPortN:
+                                        Nummer = N, E = Einheit des CD-Geraets */
 } ntum_erweiterung;
 
 typedef struct ntum_auftrag {
@@ -1252,6 +1266,106 @@ ntum_buchstaben_einhaengen (void)
                         (LONG)(ULONG_PTR)ntum_hal_buchstaben);
 }
 
+/* ====================================================================
+ *  SCSI-Port-Geraet je CD-Laufwerk
+ *
+ *  Wie scsiport: \\Device\\ScsiPortN, \\DosDevices\\ScsiN:, N die erste
+ *  freie Nummer (echte Adapter belegen 0..ScsiPortCount-1 lueckenlos),
+ *  ScsiPortCount danach mitzaehlen.  Ein Bus, ein Ziel, LUN 0 -- der
+ *  Bulk-Only-LUN der Einheit bleibt dahinter verborgen.  Scheitert das
+ *  Anlegen, laeuft das CD-Laufwerk ohne Port weiter.
+ * ==================================================================== */
+
+static void
+ntum_port_name (WCHAR *d, WCHAR *l, ULONG n)
+{
+    if (d) ntu_wsprintf(d, 32, L"\\Device\\ScsiPort%u", n);
+    if (l) ntu_wsprintf(l, 32, L"\\DosDevices\\Scsi%u:", n);
+}
+
+static void
+ntum_port_anlegen (ntum_erweiterung *cdx, ntum_einheit *E)
+{
+    PCONFIGURATION_INFORMATION ci = IoGetConfigurationInformation();
+    WCHAR             dname[32], lname[32];
+    UNICODE_STRING    ud, ul;
+    PDEVICE_OBJECT    dev = 0;
+    ntum_erweiterung *px;
+    NTSTATUS          st = STATUS_UNSUCCESSFUL;
+    ULONG             n;
+
+    for (n = 0; n < 32; n += 1) {
+        ntum_port_name(dname, 0, n);
+        RtlInitUnicodeString(&ud, dname);
+        st = IoCreateDevice(NtuDriverObject, sizeof(ntum_erweiterung), &ud,
+                            FILE_DEVICE_CONTROLLER, 0, FALSE, &dev);
+        if (NT_SUCCESS(st) || st != STATUS_OBJECT_NAME_COLLISION) {
+            break;
+        }
+    }
+    if (!NT_SUCCESS(st)) {
+        ntu_printf("umass: SCSI-Port-Geraet: IoCreateDevice %08x\n", st);
+        return;
+    }
+
+    ntum_port_name(0, lname, n);
+    RtlInitUnicodeString(&ul, lname);
+    IoDeleteSymbolicLink(&ul);              /* Rest eines frueheren, falls einer blieb */
+    st = IoCreateSymbolicLink(&ul, &ud);
+    if (!NT_SUCCESS(st)) {
+        ntu_printf("umass: Scsi%u: IoCreateSymbolicLink %08x\n", n, st);
+        IoDeleteDevice(dev);
+        return;
+    }
+    if (ci && ci->ScsiPortCount <= n) {
+        ci->ScsiPortCount = n + 1;
+    }
+
+    px = (ntum_erweiterung *)dev->DeviceExtension;
+    memset(px, 0, sizeof(*px));
+    px->Port.Kind   = NTU_PORT_PLATTE;
+    px->Port.Suffix = n;
+    px->Nummer      = n;
+    px->Cd          = 1;
+    px->IstPort     = 1;
+    px->E           = E;
+    KeInitializeSpinLock(&px->Sperre);
+    InitializeListHead(&px->Warteschlange);
+    dev->Flags &= ~DO_DEVICE_INITIALIZING;
+
+    cdx->ScsiPort = dev;
+    InterlockedExchange(&cdx->PortNr, (LONG)n);
+    ntu_printf("umass: %s: SCSI-Port Scsi%u: (Pfad 0, Ziel 0, LUN 0)\n", E->name, n);
+}
+
+static void
+ntum_port_abbauen (ntum_erweiterung *cdx)
+{
+    PDEVICE_OBJECT    dev = cdx->ScsiPort;
+    ntum_erweiterung *px;
+    WCHAR             lname[32];
+    UNICODE_STRING    ul;
+    KIRQL             alt;
+
+    InterlockedExchange(&cdx->PortNr, -1);
+    if (dev == 0) {
+        return;
+    }
+    px = (ntum_erweiterung *)dev->DeviceExtension;
+
+    /*  Zuerst den Port von der Einheit trennen: neue Anfragen enden dann mit
+     *  "kein Medium", bevor das CD-Geraet verschwindet.  */
+    KeAcquireSpinLock(&px->Sperre, &alt);
+    px->E = 0;
+    KeReleaseSpinLock(&px->Sperre, alt);
+
+    ntum_port_name(0, lname, px->Nummer);
+    RtlInitUnicodeString(&ul, lname);
+    IoDeleteSymbolicLink(&ul);
+    IoDeleteDevice(dev);            /* offene Griffe halten es bis zum Schliessen */
+    cdx->ScsiPort = 0;
+}
+
 static int
 ntum_nt_anlegen (ntum_einheit *E)
 {
@@ -1385,6 +1499,10 @@ ntum_nt_anlegen (ntum_einheit *E)
     }
 
     E->nt = dev;
+    x->PortNr = -1;
+    if (E->cd) {
+        ntum_port_anlegen(x, E);
+    }
     return 1;
 }
 
@@ -1402,6 +1520,8 @@ ntum_nt_abbauen (ntum_einheit *E)
     }
 
     x = (ntum_erweiterung *)dev->DeviceExtension;
+
+    ntum_port_abbauen(x);
 
     KeAcquireSpinLock(&x->Sperre, &alt);
     x->E = 0;
@@ -1448,12 +1568,53 @@ ntum_fertig (PIRP irp, NTSTATUS st, ULONG_PTR info)
     return st;
 }
 
+/*  Anfrage an ein Port-Geraet: in die Warteschlange des CD-Geraets.
+ *  Sperren immer in der Reihenfolge Port, dann CD (ntum_port_abbauen haelt
+ *  nie beide).  */
+
+static NTSTATUS
+ntum_port_irp (ntum_erweiterung *px, PIRP irp)
+{
+    ntum_erweiterung *cdx;
+    ntum_einheit     *E;
+    KIRQL             a1, a2;
+
+    KeAcquireSpinLock(&px->Sperre, &a1);
+    E = px->E;
+    if (E == 0 || E->nt == 0) {
+        KeReleaseSpinLock(&px->Sperre, a1);
+        return ntum_fertig(irp, STATUS_NO_MEDIA_IN_DEVICE, 0);
+    }
+    cdx = (ntum_erweiterung *)E->nt->DeviceExtension;
+    KeAcquireSpinLock(&cdx->Sperre, &a2);
+    if (cdx->E == 0) {
+        KeReleaseSpinLock(&cdx->Sperre, a2);
+        KeReleaseSpinLock(&px->Sperre, a1);
+        return ntum_fertig(irp, STATUS_NO_MEDIA_IN_DEVICE, 0);
+    }
+    IoMarkIrpPending(irp);
+    InsertTailList(&cdx->Warteschlange, &irp->Tail.Overlay.ListEntry);
+    KeSetEvent(&E->sc->sc_faden.Wake, IO_NO_INCREMENT, FALSE);
+    KeReleaseSpinLock(&cdx->Sperre, a2);
+    KeReleaseSpinLock(&px->Sperre, a1);
+    return STATUS_PENDING;
+}
+
 NTSTATUS
 ntum_irp (PDEVICE_OBJECT dev, PIRP irp)
 {
     ntum_erweiterung  *x  = (ntum_erweiterung *)dev->DeviceExtension;
     PIO_STACK_LOCATION sl = IoGetCurrentIrpStackLocation(irp);
     KIRQL              alt;
+
+    if (x->IstPort) {
+        /*  Ein Port liest und schreibt keine Bloecke (wie scsiport).  */
+        if (sl->MajorFunction != IRP_MJ_DEVICE_CONTROL) {
+            return ntum_fertig(irp, sl->MajorFunction == IRP_MJ_FLUSH_BUFFERS
+                                    ? STATUS_SUCCESS : STATUS_INVALID_DEVICE_REQUEST, 0);
+        }
+        return ntum_port_irp(x, irp);
+    }
 
     if (sl->MajorFunction == IRP_MJ_FLUSH_BUFFERS) {
 
@@ -1833,6 +1994,47 @@ ntum_q_kanal (ntum_einheit *E, PIRP irp)
     ntum_fertig(irp, STATUS_SUCCESS, ist);
 }
 
+/*  IOCTL_SCSI_GET_INQUIRY_DATA am Port: SCSI_ADAPTER_BUS_INFO mit einem
+ *  Bus und einer Einheit (Pfad 0, Ziel 0, LUN 0, belegt -- ein
+ *  Klassentreiber, naemlich wir, hat sie), dahinter die 36 Byte INQUIRY,
+ *  frisch vom Laufwerk.
+ *    0  NumberOfBuses (1)
+ *    4  BusData[0]: NumberOfLogicalUnits, InitiatorBusId, InquiryDataOffset
+ *   12  SCSI_INQUIRY_DATA: PathId, TargetId, Lun, DeviceClaimed,
+ *       InquiryDataLength, NextInquiryDataOffset (0), InquiryData[36]  */
+
+static void
+ntum_port_inquiry (ntum_einheit *E, PIRP irp)
+{
+    struct ntum_softc *sc = E->sc;
+    PIO_STACK_LOCATION sl = IoGetCurrentIrpStackLocation(irp);
+    uint8_t           *p  = (uint8_t *)irp->AssociatedIrp.SystemBuffer;
+    ULONG              aus = sl->Parameters.DeviceIoControl.OutputBufferLength;
+    uint8_t            cdb[6] = { 0x12, 0, 0, 0, 36, 0 };
+    uint32_t           ist = 0;
+    const ULONG        groesse = 12 + 12 + 36;
+
+    if (p == 0 || aus < groesse) {
+        ntum_fertig(irp, STATUS_BUFFER_TOO_SMALL, 0);
+        return;
+    }
+    memset(sc->sc_puffer, 0, 36);
+    if (ntum_scsi(E, cdb, 6, 0, sc->sc_puffer, 36, &ist) != 0 || ist < 5) {
+        ntum_fertig(irp, STATUS_IO_DEVICE_ERROR, 0);
+        return;
+    }
+    memset(p, 0, groesse);
+    p[0]  = 1;                       /* ein Bus */
+    p[4]  = 1;                       /* eine Einheit */
+    p[5]  = 7;                       /* Initiator-ID wie bei SCSI ueblich */
+    p[8]  = 12;                      /* InquiryDataOffset */
+    p[12] = 0; p[13] = 0; p[14] = 0; /* Pfad, Ziel, LUN */
+    p[15] = 1;                       /* DeviceClaimed */
+    p[16] = 36;                      /* InquiryDataLength */
+    memcpy(p + 24, sc->sc_puffer, 36);
+    ntum_fertig(irp, STATUS_SUCCESS, groesse);
+}
+
 static void
 ntum_cd_befehl (ntum_einheit *E, PIRP irp)
 {
@@ -1856,6 +2058,10 @@ ntum_cd_befehl (ntum_einheit *E, PIRP irp)
     }
     if (code == NTUM_CD_READ_Q_CHANNEL) {
         ntum_q_kanal(E, irp);
+        return;
+    }
+    if (code == NTUM_SCSI_GET_INQUIRY_DATA) {
+        ntum_port_inquiry(E, irp);
         return;
     }
 
@@ -2138,6 +2344,56 @@ ntum_ioctl (PDEVICE_OBJECT dev, PIRP irp)
     lun     = E ? E->lun : 0;
     KeReleaseSpinLock(&x->Sperre, alt);
 
+    if (x->IstPort) {
+
+        /*  Port-Geraet: nur, was scsiport an \\.\ScsiN: beantwortet.  */
+
+        switch (sl->Parameters.DeviceIoControl.IoControlCode) {
+
+            case NTUM_SCSI_GET_CAPABILITIES: {
+                /*  IO_SCSI_CAPABILITIES (24 Byte)  */
+                ULONG *c = (ULONG *)p;
+                if (aus < 24) {
+                    return ntum_fertig(irp, STATUS_BUFFER_TOO_SMALL, 0);
+                }
+                memset(c, 0, 24);
+                c[0] = 24;                          /* Length */
+                c[1] = NTUM_PUFFER;                 /* MaximumTransferLength */
+                c[2] = NTUM_PUFFER / PAGE_SIZE + 1; /* MaximumPhysicalPages */
+                c[3] = 0;                           /* SupportedAsynchronousEvents */
+                c[4] = 0;                           /* AlignmentMask */
+                ((UCHAR *)c)[22] = 1;               /* AdapterUsesPio */
+                return ntum_fertig(irp, STATUS_SUCCESS, 24);
+            }
+
+            case NTUM_SCSI_RESCAN_BUS:
+                return ntum_fertig(irp, STATUS_SUCCESS, 0);
+
+            case NTUM_SCSI_GET_INQUIRY_DATA:
+                return ntum_irp(dev, irp);
+
+            case NTUM_SCSI_PASS_THROUGH:
+            case NTUM_SCSI_PASS_THROUGH_DIRECT: {
+                ntum_spt *s = (ntum_spt *)p;
+                NTSTATUS  st;
+                if (s != 0 && sl->Parameters.DeviceIoControl.InputBufferLength >= sizeof(*s) &&
+                    (s->PathId != 0 || s->TargetId != 0 || s->Lun != 0)) {
+                    /*  Nur Pfad 0, Ziel 0, LUN 0 gibt es.  */
+                    return ntum_fertig(irp, STATUS_INVALID_PARAMETER, 0);
+                }
+                st = ntum_durch_pruefen(irp, sl, sl->Parameters.DeviceIoControl.IoControlCode
+                                                 == NTUM_SCSI_PASS_THROUGH_DIRECT);
+                if (st != STATUS_SUCCESS) {
+                    return ntum_fertig(irp, st, 0);
+                }
+                return ntum_irp(dev, irp);
+            }
+
+            default:
+                return ntum_fertig(irp, STATUS_INVALID_DEVICE_REQUEST, 0);
+        }
+    }
+
     switch (sl->Parameters.DeviceIoControl.IoControlCode) {
 
         /*  CD/DVD -- Befehle an das Laufwerk gehen durch den Arbeitsfaden.  */
@@ -2179,8 +2435,13 @@ ntum_ioctl (PDEVICE_OBJECT dev, PIRP irp)
             }
             memset(a, 0, 8);
             a[0] = 8;
-            a[4] = (uint8_t)(NTUM_SCSI_PORT_BASIS + x->Nummer);
-            a[7] = lun;
+            {
+                LONG pn = x->PortNr;
+                /*  Mit Port-Geraet: dessen Nummer, LUN 0 (so steht es in
+                 *  seinem GET_INQUIRY_DATA).  Ohne: Nummer ausserhalb.  */
+                a[4] = (uint8_t)(pn >= 0 ? pn : (LONG)(NTUM_SCSI_PORT_BASIS + x->Nummer));
+                a[7] = (pn >= 0) ? 0 : lun;
+            }
             return ntum_fertig(irp, STATUS_SUCCESS, 8);
         }
 

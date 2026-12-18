@@ -1,3 +1,31 @@
+# Fassung 2026.12.18.2 -- CD-Laufwerk auch als SCSI-Port \\.\ScsiN:
+
+**Aenderung (ntumass.c):** Zu jedem CD-Laufwerk ein Port-Geraet wie von
+scsiport: `\Device\ScsiPortN` + `\DosDevices\ScsiN:`, N = erste freie
+Nummer, `ScsiPortCount` mitgezaehlt.  Ein Bus, Ziel 0, LUN 0.  Beantwortet
+`IOCTL_SCSI_GET_INQUIRY_DATA` (frische INQUIRY vom Laufwerk, belegt),
+`GET_CAPABILITIES` (64 KB), `RESCAN_BUS` und Pass-through (gepuffert und
+`_DIRECT`, nur Pfad/Ziel/LUN 0, sonst STATUS_INVALID_PARAMETER); Lesen und
+Schreiben von Bloecken nicht.  Anfragen laufen in die Warteschlange des
+CD-Geraets (Sperren in der Reihenfolge Port, dann CD).  `GET_ADDRESS` am
+Laufwerksbuchstaben meldet jetzt diesen Port, LUN 0.  Abbauen: Port zuerst
+von der Einheit trennen, Verknuepfung loeschen, IoDeleteDevice.
+
+**Geprueft** an der echten Maschine (`pruefstand/scsi/scsiports.c`):
+`\\.\Scsi3:` mit "ZERODISC CD/DVD-ROM" neben `\\.\Scsi2:` (WECHSLER), F:
+meldet Port 3; INQUIRY, READ SUB-CHANNEL, READ CD roh + P-W (2448 Byte)
+ueber den Port; Ziel 1 abgewiesen; alle Pruefungen von 2026.12.18.1 weiter
+gut.  Ab- und Anstecken (Pi ohne USB, dann neu gestartet): Port verschwindet
+und kommt wieder.
+
+**SecuROM (SpellForce):** weiterhin "Original-CD einlegen".  Die
+Mitschrift am Laufwerk zeigt bei diesem Lauf nur READ(10) der Setup-Datei
+-- weder Inhaltsverzeichnis noch Subkanal noch Rohlesen.  Die Absage faellt
+also vor jeder CD-Pruefung; am Weg zum Laufwerk liegt es nicht mehr.
+
+Binaerdatei: `bin/2026.12.18.2/usbnt.sys` = die geprueften Bytes
+(MD5 c5accba81a28d7035865967421bbadb3).  Installer-Pakete unveraendert.
+
 # Fassung 2026.12.18.1 -- CD-Laufwerk: SCSI-Pass-through, Rohlesen, Q-Kanal (Zwischenstand)
 
 **Meldung:** SpellForce (SecuROM 4.x) meldet an einer USB-CD (ZeroDisc,
